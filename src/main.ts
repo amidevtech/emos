@@ -1,7 +1,7 @@
 import { Plugin, Notice } from "obsidian";
 import { Store, defaults, type Data } from "./store";
 import { Board, names, types } from "./ui";
-import { capture, closing, dialog, btn } from "./forms";
+import { closing, dialog, btn } from "./forms";
 import { Details, detailType, showDetails } from "./details";
 import { Settings } from "./settings";
 import { registerMigrations } from "./migrations";
@@ -64,8 +64,8 @@ export default class Emos extends Plugin {
         return true;
       },
     });
-    const go = (n: number, id?: string) => {
-      void this.show(n, id);
+    const go = (n: number, id?: string, focus = false) => {
+      void this.show(n, id, focus);
     };
     types.forEach((type, i) => {
       this.registerView(type, (leaf) => new Board(leaf, s, i, go));
@@ -81,7 +81,9 @@ export default class Emos extends Plugin {
     this.addCommand({
       id: "capture",
       name: "Quick capture",
-      callback: () => capture(s),
+      callback: () => {
+        void this.show(0, undefined, true);
+      },
     });
     this.addCommand({
       id: "rebuild-index",
@@ -131,13 +133,14 @@ export default class Emos extends Plugin {
   onunload() {
     this.store.alive = false;
   }
-  async show(i: number, id?: string) {
+  async show(i: number, id?: string, focus = false) {
     const w = this.app.workspace,
       type = types[i]!;
     const leaf = w.getLeavesOfType(type)[0] ?? w.getLeaf("tab");
     if (leaf.getViewState().type !== type)
       await leaf.setViewState({ type, active: true });
     await w.revealLeaf(leaf);
+    if (focus && leaf.view instanceof Board) leaf.view.focusLog();
     if (id && leaf.view instanceof Board) {
       leaf.view.filter = "";
       leaf.view.draw();

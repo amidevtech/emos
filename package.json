@@ -1,6 +1,6 @@
 {
 	"name": "emos",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Rapid logging, Eisenhower matrix and project Kanban",
 	"main": "main.js",
 	"type": "module",

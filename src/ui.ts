@@ -1,3 +1,5 @@
+import { Composer } from "./composer";
+import { outline, splitLog } from "./rapid-log";
 import { recoveryBanner } from "./recovery-ui";
 import { ItemView, WorkspaceLeaf } from "obsidian";
 import {
@@ -10,7 +12,6 @@ import {
 } from "./model";
 import { Store } from "./store";
 import {
-  capture,
   btn,
   open,
   dialog,
@@ -29,6 +30,16 @@ export const types = [
   "emos-closed",
 ];
 export class Board extends ItemView {
+  private composer?: Composer;
+  private focusPending = false;
+  private edits = new Map<string, { entry: Entry; text: string }>();
+  focusLog() {
+    if (!this.composer) {
+      this.focusPending = true;
+      return;
+    }
+    this.composer.focus();
+  }
   filter = "";
   skip = 0;
   private rows = new WeakMap<Project, HTMLElement>();
@@ -37,7 +48,7 @@ export class Board extends ItemView {
     leaf: WorkspaceLeaf,
     public s: Store,
     public mode: number,
-    public go: (n: number, id?: string) => void,
+    public go: (n: number, id?: string, focus?: boolean) => void,
   ) {
     super(leaf);
   }
@@ -67,6 +78,7 @@ export class Board extends ItemView {
   draw = () => {
     const el = this.contentEl,
       s = this.s;
+    const typing = this.composer?.active;
     const old = el.querySelector(".emos-scroll");
     const focus = el.ownerDocument.activeElement;
     const focusedCard =
@@ -96,7 +108,13 @@ export class Board extends ItemView {
         i === this.mode ? "mod-cta" : "",
       ),
     );
-    btn(bar, "+ Quick capture", () => capture(s), "emos-capture");
+    if (this.mode !== 0)
+      btn(
+        bar,
+        "+ Quick capture",
+        () => this.go(0, undefined, true),
+        "emos-capture",
+      );
     const search = bar.createEl("input", {
       placeholder: "Search…",
       type: "search",
@@ -142,6 +160,10 @@ export class Board extends ItemView {
     else this.kanban(area, list);
     area.scrollTop = top;
     area.scrollLeft = left;
+    if (this.composer && this.focusPending) {
+      this.focusPending = false;
+      this.focusLog();
+    } else if (typing) this.composer?.focus(false);
     if (position >= 0) {
       const key = focusId ? "id" : entryId ? "entry" : "task";
       const card = area.querySelector<HTMLElement>(
@@ -156,6 +178,13 @@ export class Board extends ItemView {
     const s = this.s,
       box = area.createDiv("emos-inbox");
     box.createEl("h2", { text: names[0] + " Brain Dump" });
+    if (!this.composer)
+      this.composer = new Composer(s, box, () => {
+        this.skip = 0;
+        this.filter = "";
+        this.draw();
+      });
+    else this.composer.mount(box);
     if (s.rest)
       btn(
         box,
@@ -172,8 +201,11 @@ export class Board extends ItemView {
         },
         "emos-warn",
       );
-    if (!entries.length)
-      box.createDiv({ text: "No entries. Use Quick capture to add one." });
+    if (!entries.length && !s.rest)
+      box.createDiv({
+        cls: "emos-empty",
+        text: this.filter ? "No matching entries." : "Your inbox is clear.",
+      });
     const hasProjects = s.active.length > 0;
     const focusNext = (i: number) => {
       const cards = this.contentEl.querySelectorAll<HTMLElement>(
@@ -183,7 +215,8 @@ export class Board extends ItemView {
       const action =
         next?.querySelector("button") ??
         this.contentEl.querySelector<HTMLElement>(".emos-capture");
-      action?.focus();
+      if (action) action.focus();
+      else this.focusLog();
     };
     const offset = this.skip % Math.max(1, entries.length);
     for (const [i, e] of [
@@ -192,29 +225,120 @@ export class Board extends ItemView {
     ].entries()) {
       const card = box.createDiv("emos-card");
       card.dataset.emosEntry = e.id;
+      const edit = this.edits.get(e.id);
+      if (edit) {
+        const field = card.createEl("textarea", {
+          cls: "emos-log-input",
+          attr: {
+            "aria-label": "Edit entry",
+            rows: String(
+              Math.min(12, Math.max(3, edit.text.split("\n").length)),
+            ),
+          },
+        });
+        field.value = edit.text;
+        field.oninput = () => {
+          edit.text = field.value;
+        };
+        const buttons = card.createDiv("emos-bar");
+        const save = btn(
+          buttons,
+          "Save changes",
+          () => {
+            if (save.disabled) return;
+            save.disabled = true;
+            field.readOnly = true;
+            s.action(async () => {
+              try {
+                await s.edit(edit.entry, edit.text);
+                this.edits.delete(e.id);
+                this.draw();
+                focusNext(i);
+              } finally {
+                save.disabled = false;
+                field.readOnly = false;
+              }
+            });
+          },
+          "mod-cta",
+        );
+        const cancel = btn(buttons, "Cancel", () => {
+          this.edits.delete(e.id);
+          this.draw();
+          focusNext(i);
+        });
+        field.onkeydown = (ev) => {
+          if (ev.key === "Escape") cancel.click();
+          if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
+            ev.preventDefault();
+            save.click();
+          }
+        };
+        continue;
+      }
+      const log = outline(e.text);
       drag(card, s, { e });
       card.createEl("small", {
         text: e.at.slice(0, 16).replace("T", " ") + " · " + week(e.at),
       });
+      if (log.kind === "project")
+        card.createEl("small", {
+          cls: "emos-log-kind",
+          text:
+            "Project · " +
+            log.tasks.length +
+            (log.tasks.length === 1 ? " task" : " tasks"),
+        });
+      else if (log.kind !== "plain")
+        card.createEl("small", {
+          cls: "emos-log-kind",
+          text:
+            log.kind === "task"
+              ? log.done
+                ? "Completed task"
+                : "Task"
+              : "Note",
+        });
       card.createDiv({ text: e.text, cls: "emos-text" });
       const bar = card.createDiv("emos-bar");
+      const count = splitLog(e.text).length;
+      if (count > 1) {
+        btn(
+          bar,
+          "Split into " + count + " entries",
+          () =>
+            s.action(async () => {
+              await s.edit(e, e.text);
+              focusNext(i);
+            }),
+          "mod-cta",
+        );
+      }
       btn(
         bar,
         "Send to matrix",
         () => route(s, e, "new", -1, () => focusNext(i)),
-        e.text.startsWith("- [ ] ") ? "mod-cta" : "",
+        log.kind === "task" || log.kind === "project" ? "mod-cta" : "",
       );
       btn(
         bar,
         "Send to weekly note",
         () => route(s, e, "week", -1, () => focusNext(i)),
-        /^- (?!\[ \])/.test(e.text) ? "mod-cta" : "",
+        log.kind === "note" ? "mod-cta" : "",
       );
       if (hasProjects)
         btn(bar, "Add to project", () =>
           route(s, e, "add", -1, () => focusNext(i)),
         );
-      btn(bar, "Edit", () => capture(s, e));
+      btn(bar, "Edit", () => {
+        this.edits.set(e.id, { entry: e, text: e.text });
+        this.draw();
+        const field = this.contentEl.querySelector<HTMLTextAreaElement>(
+          '[data-emos-entry="' + e.id + '"] textarea',
+        );
+        field?.focus();
+        field?.setSelectionRange(e.text.length, e.text.length);
+      });
       btn(bar, "Skip", () => {
         this.skip = entries.indexOf(e) + 1;
         this.draw();

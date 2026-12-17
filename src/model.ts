@@ -1,3 +1,4 @@
+import type { LogTask } from "./rapid-log";
 export const groups = ["Do first", "Schedule", "Delegate", "Don't do"];
 export const lanes = [
   "todo",
@@ -138,7 +139,7 @@ export function createProject(
   note: string,
   q: number,
   rank: number,
-  tasks: string[],
+  tasks: (string | LogTask)[],
 ) {
   check(title.trim() && !/[\r\n]/.test(title), "Enter a title");
   return [
@@ -160,7 +161,9 @@ export function createProject(
     "## Tasks",
     "",
     start,
-    ...tasks.map((t) => taskLine(t)),
+    ...tasks.map((t) =>
+      typeof t === "string" ? taskLine(t) : taskLine(t.title, uid(), 0, t.done),
+    ),
     end,
     "",
   ].join("\n");

@@ -260,3 +260,45 @@
   padding: 8px;
   margin-bottom: 4px;
 }
+
+.emos-composer {
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 9px;
+  margin-bottom: 20px;
+  padding: 12px;
+}
+.emos-composer:focus-within {
+  border-color: var(--interactive-accent);
+}
+.emos-composer .emos-bar small:last-child,
+.emos-composer .mod-cta {
+  margin-inline-start: auto;
+}
+.emos-inbox textarea.emos-log-input {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--font-text);
+  font-size: var(--font-text-size);
+  line-height: 1.6;
+  padding: 8px;
+  margin-block: 8px;
+  tab-size: 2;
+  min-height: 96px;
+}
+.emos-composer textarea.emos-log-input {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+.emos-log-kind {
+  float: right;
+}
+.emos-inbox .emos-text {
+  tab-size: 2;
+}
+.emos-empty {
+  color: var(--text-muted);
+  padding: 10px 0;
+}

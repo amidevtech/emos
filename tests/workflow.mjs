@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export * from './src/store'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export * from './src/store'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -408,4 +408,153 @@ test("three quick captures keep distinct IDs and concurrent duplicate decisions 
   assert.equal(results.filter((x) => x.status === "fulfilled").length, 1);
   assert.equal(s.active.length, 1);
   assert.equal(s.items.length, 2);
+});
+
+const dailyLog = [
+  "- Client portal,&#x20;",
+  "  - The team has context",
+  "  - [ ] Investigate the issue&#x20;",
+  "  - [ ] Contact support",
+  "- Waiting for a reply",
+  "- [ ] Approve invoices",
+].join("\n");
+
+test("rapid log creates three entries in one write and routes each independently", async () => {
+  const { s, files } = setup();
+  const create = s.vault.create;
+  let writes = 0;
+  s.vault.create = (p, t) => {
+    writes++;
+    create(p, t);
+  };
+  await s.capture(dailyLog);
+  assert.equal(writes, 1);
+  assert.equal(s.items.length, 3);
+  assert.equal(new Set(s.items.map((x) => x.id)).size, 3);
+  assert.equal(new Set(s.items.map((x) => x.at)).size, 1);
+  const [group, info, item] = s.items;
+  assert.deepEqual(
+    s.items.map((e) => M.outline(e.text).kind),
+    ["project", "note", "task"],
+  );
+  const plan = M.outline(group.text);
+  assert.equal(plan.title, "Client portal,");
+  assert.deepEqual(
+    plan.tasks.map((x) => x.title),
+    ["Investigate the issue", "Contact support"],
+  );
+  await s.route(
+    group,
+    "project",
+    plan.title,
+    1,
+    plan.tasks.map((x) => x.title),
+  );
+  assert.equal(s.active[0].note, "- The team has context");
+  assert.deepEqual(
+    s.active[0].tasks.map((t) => [t.title, t.lane, t.done]),
+    [
+      ["Investigate the issue", 0, false],
+      ["Contact support", 0, false],
+    ],
+  );
+  assert.equal(s.items.length, 2);
+  await s.route(info, "week", "", 0, []);
+  assert(
+    files.get(defaults.weeks + "/" + week(info.at) + ".md").includes(info.text),
+  );
+  await s.route(item, "single", M.outline(item.text).title, 2, []);
+  assert.equal(s.items.length, 0);
+  assert.equal(s.active.length, 2);
+  assert.equal(s.active[1].tasks[0].title, "Approve invoices");
+});
+test("rapid log preserves a nested weekly note and does not create tasks", async () => {
+  const { s, files } = setup();
+  const text = "- Example\n  - First\n  - [ ] Leave this in the note";
+  await s.capture(text);
+  const e = s.items[0];
+  await s.route(e, "week", "", 0, []);
+  assert(files.get(defaults.weeks + "/" + week(e.at) + ".md").includes(text));
+  assert.equal(s.active.length, 0);
+});
+test("group added to existing project keeps notes and completion state", async () => {
+  const { s } = setup();
+  const p = await add(s, "Portal", 2, []);
+  await s.capture(
+    "- Release\n  - Check [[docs]]\n  - [X] Tested\n  - [ ] Publish",
+  );
+  const e = s.items[0];
+  await s.route(e, "add", "Release", 0, ["[x] Tested", "Publish"], p);
+  assert.equal(s.active.length, 1);
+  assert.deepEqual(
+    s.active[0].tasks.map((t) => [t.title, t.done]),
+    [
+      ["Tested", true],
+      ["Publish", false],
+    ],
+  );
+  assert.equal(s.active[0].tasks[0].id, e.id);
+  assert(s.active[0].note.includes("Release"));
+  assert(s.active[0].note.includes("[[docs]]"));
+  assert(!s.active[0].note.includes("Tested"));
+});
+test("list parsing preserves plain text, ignores empty bullets and respects code fences", () => {
+  assert.deepEqual(M.splitLog("one\ntwo"), ["one\ntwo"]);
+  assert.deepEqual(M.splitLog("- a\n- b\n- [ ] "), ["- a", "- b"]);
+  assert.deepEqual(M.splitLog("- a\n~~~\n- [ ] code\n~~~\n- b"), [
+    "- a\n~~~\n- [ ] code\n~~~",
+    "- b",
+  ]);
+  assert.equal(M.outline("- a\n  ~~~\n  - [ ] code\n  ~~~").tasks.length, 0);
+  assert.equal(
+    M.outline("- Parent\n\t- [ ] First\n\t- [x] Second").tasks.length,
+    2,
+  );
+  assert.deepEqual(M.splitLog("- [ ] \n- "), []);
+  assert.deepEqual(M.splitLog("* Parent\r\n  * [ ] Task\r\n+ Note"), [
+    "* Parent\n  * [ ] Task",
+    "+ Note",
+  ]);
+});
+test("rapid log editing splits new sibling bullets without changing the original ID or date", async () => {
+  const { s, files } = setup();
+  files.set(defaults.inbox, "# Inbox Brain Dump\r\n");
+  await s.capture("- Parent\n  - Note\n- Another");
+  const [e, last] = s.items;
+  await s.edit(e, "- Parent\n  - Note\n- [ ] Next");
+  assert.equal(s.items.length, 3);
+  assert.equal(s.items[0].id, e.id);
+  assert.equal(s.items[1].at, e.at);
+  assert.equal(s.items[2].id, last.id);
+  assert.equal(
+    files.get(defaults.inbox).replaceAll("\r\n", "").includes("\n"),
+    false,
+  );
+});
+test("keyboard commands continue, indent, outdent and exit lists", () => {
+  const change = (text, action, start = text.length, end = start) => {
+    const edit = M.listEdit(text, start, end, action);
+    return edit
+      ? text.slice(0, edit.from) + edit.text + text.slice(edit.to)
+      : text;
+  };
+  assert.equal(change("- Note", "continue"), "- Note\n- ");
+  assert.equal(change("  - [x] Done", "continue"), "  - [x] Done\n  - [ ] ");
+  assert.equal(change("- ", "indent"), "  - ");
+  assert.equal(change("  - ", "task"), "  - [ ] ");
+  assert.equal(change("  - [ ] ", "continue"), "- [ ] ");
+  assert.equal(change("- [ ] ", "continue"), "");
+  assert.equal(change("- A\n- B", "indent", 0, 7), "  - A\n  - B");
+  assert.equal(change("  - Child", "outdent"), "- Child");
+});
+test("failed batch leaves previous entries intact", async () => {
+  const { s, files } = setup();
+  await s.capture("- Before");
+  const before = files.get(defaults.inbox);
+  s.vault.process = () => {
+    throw Error("disk full");
+  };
+  await assert.rejects(s.capture(dailyLog));
+  assert.equal(files.get(defaults.inbox), before);
+  assert.equal(s.items.length, 1);
 });

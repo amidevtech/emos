@@ -1,3 +1,4 @@
+import { splitLog, outline, taskInput } from "./rapid-log";
 import { Repository } from "./repository";
 import {
   makeMarker,
@@ -199,23 +200,40 @@ export class Store extends Repository {
     await this.write({ path, before, after });
     this.emit();
   }
+  private blocks(text: string, raw: string) {
+    const parts = splitLog(text);
+    check(parts.length, "Enter a note or task");
+    const at = stamp();
+    const newline = raw.includes("\r\n") ? "\r\n" : "\n";
+    return parts
+      .map((part) => entry(part, uid(), at))
+      .join("\n\n")
+      .replace(/\n/g, newline);
+  }
   async capture(text: string) {
-    await this.changeInbox((raw) =>
-      raw.trimEnd() === raw
-        ? raw + "\n\n" + entry(text) + "\n"
-        : raw + "\n" + entry(text) + "\n",
-    );
+    await this.changeInbox((raw) => {
+      const newline = raw.includes("\r\n") ? "\r\n" : "\n";
+      return (
+        raw +
+        (raw.endsWith("\n") ? newline : newline + newline) +
+        this.blocks(text, raw) +
+        newline
+      );
+    });
   }
   async importText(text: string) {
     check(text.trim() && this.rest.includes(text), "Select unrecognized text");
     await this.changeInbox((raw) => {
       check(raw.split(text).length === 2, "Select a unique passage");
       const before = inbox(raw).items;
-      const next = raw.replace(text, () => "\n" + entry(text) + "\n");
+      const next = raw.replace(
+        text,
+        () => "\n" + this.blocks(text, raw) + "\n",
+      );
       const after = inbox(next).items;
       check(
         before.every((e) => after.some((x) => x.raw === e.raw)) &&
-          after.length === before.length + 1,
+          after.length === before.length + splitLog(text).length,
         "Cannot replace this selection safely",
       );
       return next;
@@ -225,7 +243,17 @@ export class Store extends Repository {
     check(this.data.pending?.source?.id !== e.id);
     await this.changeInbox((raw) => {
       check(raw.includes(e.raw), "Entry changed");
-      return raw.replace(e.raw, () => entry(text, e.id, e.at));
+      const parts = splitLog(text);
+      check(parts.length, "Enter a note or task");
+      const newline = raw.includes("\r\n") ? "\r\n" : "\n";
+      const blocks = parts
+        .map((part, i) => entry(part, i ? uid() : e.id, e.at))
+        .join("\n\n")
+        .replace(/\n/g, newline);
+      return raw.replace(
+        e.raw,
+        () => blocks + (e.raw.endsWith("\r") ? "\r" : ""),
+      );
     });
   }
   guard(p?: Project) {
@@ -390,9 +418,24 @@ export class Store extends Repository {
       ),
       "This entry already has a project or task",
     );
-    const [first, ...body] = e.text.split(/\r?\n/);
-    let note =
-      first!.replace(/^- (?:\[ \] )?/, "") === title ? body.join("\n") : e.text;
+    const log = outline(e.text);
+    const group =
+      log.tasks.length > 0 && (kind === "project" || kind === "add");
+    let note = group ? log.note : log.body;
+    if (log.title !== title || (group && target)) {
+      note = [log.title, note].filter(Boolean).join("\n");
+    }
+    const selected = tasks.map(taskInput);
+    if (group)
+      check(
+        selected.length,
+        "Keep at least one task, or move this entry as a single task.",
+      );
+    const relocateTasks = (destination: string) =>
+      selected.map((t) => ({
+        ...t,
+        title: this.relocate(t.title, destination),
+      }));
     let path: string, before: string | null, after: string;
     if (kind === "week") {
       path = this.c.weeks + "/" + week(e.at) + ".md";
@@ -405,7 +448,13 @@ export class Store extends Repository {
       title = this.relocate(title, path);
       note = this.relocate(note, path);
       after = linesOf(before, (l) => {
-        l.splice(target.last, 0, taskLine(title, e.id));
+        const incoming = group
+          ? relocateTasks(path)
+          : [{ title, done: log.done }];
+        const rows = incoming.map((t, i) =>
+          taskLine(t.title, i === 0 ? e.id : uid(), 0, t.done),
+        );
+        l.splice(target.last, 0, ...rows);
         const heading = Math.max(
           l.lastIndexOf("## Tasks", target.first),
           l.lastIndexOf("## Zadania", target.first),
@@ -441,7 +490,7 @@ export class Store extends Repository {
         note,
         q,
         position(list, list.length) ?? Number.MAX_SAFE_INTEGER,
-        kind === "single" ? [title] : tasks,
+        kind === "single" ? [{ title, done: log.done }] : relocateTasks(path),
       );
     }
     if (kind !== "week") this.decode(path, after);

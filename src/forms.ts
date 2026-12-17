@@ -1,3 +1,4 @@
+import { outline } from "./rapid-log";
 import { App, Modal, Notice } from "obsidian";
 import {
   groups,
@@ -38,7 +39,6 @@ export function submit(
   s: Store,
   label: string,
   fn: () => Promise<void>,
-  again?: () => void,
 ) {
   const b = btn(
     m.contentEl,
@@ -49,13 +49,12 @@ export function submit(
       void s
         .run(fn)
         .then(() => {
-          if (again) again();
-          else m.close();
+          m.close();
         })
         .catch((e: unknown) => {
           new Notice(String(e), 8000);
           s.emit();
-          if (s.data.pending && !again) m.close();
+          if (s.data.pending) m.close();
         })
         .finally(() => (b.disabled = false));
     },
@@ -79,57 +78,6 @@ export function ask(app: App, question: string) {
       "mod-cta",
     );
   });
-}
-export function capture(s: Store, e?: Entry) {
-  const m = dialog(s.app, e ? "Edit entry" : "Inbox Brain Dump");
-  const a = m.contentEl.createEl("textarea", {
-    placeholder: "What's on your mind?",
-  });
-  a.value = e?.text ?? "";
-  const save = submit(
-    m,
-    s,
-    e ? "Save changes" : "Save and add another",
-    async () => {
-      const text = a.value;
-      a.readOnly = true;
-      try {
-        if (e) await s.edit(e, text);
-        else await s.capture(text);
-      } finally {
-        a.readOnly = false;
-      }
-    },
-    e
-      ? undefined
-      : () => {
-          a.value = "";
-          a.focus();
-          new Notice("Entry saved", 1100);
-        },
-  );
-  m.contentEl.createEl("small", {
-    text: "Enter to save · Shift+Enter for a new line · Esc to close",
-  });
-  a.onkeydown = (ev) => {
-    if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
-      ev.preventDefault();
-      save.click();
-    }
-  };
-  a.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (!a.value.trim() || a.value === e?.text) m.close();
-      else
-        void ask(s.app, "Discard unsaved changes?").then((ok) => {
-          if (ok) m.close();
-          else a.focus();
-        });
-    }
-  });
-  a.focus();
 }
 export function closing(s: Store, p: Project) {
   const m = dialog(s.app, p.closed ? "Reopen project?" : "Close project?");
@@ -191,10 +139,14 @@ export function route(
   );
   const el = m.contentEl;
   el.createDiv({ cls: "emos-text", text: e.text });
+  const log = outline(e.text);
   const projectList = s.active;
-  const actions = kind === "new" ? select(el, ["Task", "Project"]) : null;
+  const actions =
+    kind === "new"
+      ? select(el, ["Task", "Project"], log.kind === "project" ? 1 : 0)
+      : null;
   const title = el.createEl("input", { placeholder: "Title" });
-  title.value = e.text.split(/\r?\n/)[0]!.replace(/^- (?:\[ \] )?/, "");
+  title.value = log.title;
   const choice = select(
     el,
     kind === "add"
@@ -208,9 +160,23 @@ export function route(
   const tasks = el.createEl("textarea", {
     placeholder: "Initial tasks, one per line (optional)",
   });
-  tasks.hide();
-  if (actions)
-    actions.onchange = () => tasks.toggle(actions.selectedIndex === 1);
+  tasks.value = log.tasks
+    .map((t) => (t.done ? "[x] " : "") + t.title)
+    .join("\n");
+  tasks.ariaLabel = "Project tasks";
+  const help = el.createEl("small", {
+    text: "One task per line. Use [X] for completed tasks. Other lines stay in the project notes.",
+  });
+  const refresh = () => {
+    const active =
+      actions?.selectedIndex === 1 ||
+      (kind === "add" && log.kind === "project");
+    tasks.toggle(active);
+    help.toggle(active);
+    title.toggle(kind !== "week" && !(kind === "add" && active));
+  };
+  refresh();
+  if (actions) actions.onchange = refresh;
   if (kind === "week") {
     title.hide();
     choice.hide();
