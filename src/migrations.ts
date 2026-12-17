@@ -41,7 +41,8 @@ export async function planUpgrade(s: Store, undo = false) {
     const raw = await s.read(path);
     check(raw, "Missing backup file");
     for (const w of JSON.parse(raw) as Write[]) {
-      const p = s.projects.find((x) => x.path === w.path);
+      const id = s.decode(w.path, w.after).id;
+      const p = s.projects.find((x) => x.id === id);
       check(
         p && p.raw === w.after && w.before,
         "Project changed since migration. Review " +
@@ -53,7 +54,7 @@ export async function planUpgrade(s: Store, undo = false) {
         old.id === p.id && upgrade(old) === p.raw,
         "Unexpected backup content",
       );
-      changes.push({ path: w.path, before: w.after, after: w.before });
+      changes.push({ path: p.path, before: w.after, after: w.before });
     }
   }
   return changes;

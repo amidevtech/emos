@@ -37,7 +37,8 @@ function setup() {
   const vault = {
     getFileByPath: (p) => (files.has(p) ? { path: p } : null),
     read: (f) => files.get(f.path),
-    getAbstractFileByPath: () => true,
+    getFolderByPath: () => null,
+    getAbstractFileByPath: (path) => files.has(path) || !path.endsWith(".md"),
     create: (p, v) => {
       assert(!files.has(p));
       files.set(p, v);
@@ -45,7 +46,18 @@ function setup() {
     process: (f, fn) => files.set(f.path, fn(files.get(f.path))),
   };
   const s = new Store(
-    { vault, workspace: { getLeavesOfType: () => [] } },
+    {
+      vault,
+      fileManager: {
+        renameFile: (file, to) => {
+          assert(!files.has(to));
+          files.set(to, files.get(file.path));
+          files.delete(file.path);
+          file.path = to;
+        },
+      },
+      workspace: { getLeavesOfType: () => [] },
+    },
     { config: defaults },
     async () => {},
   );
@@ -762,4 +774,64 @@ test("unconvertible legacy content still opens for manual review without rewriti
   });
   assert.equal(files.get(path), raw);
   assert.equal(files.size, 1);
+});
+
+test("project names are unique across active and completed, even on the same day", async () => {
+  const { s, files } = setup(),
+    root = defaults.projects + "/";
+  const p = await add(s, "Invoice", 0, []);
+  assert.equal(p.path, root + "Invoice.md");
+  await s.close(p);
+  assert.equal(s.projects[0].path, root + "Completed/Invoice.md");
+  assert(!files.has(p.path));
+  const date = M.stamp().slice(0, 10);
+  const second = await add(s, "Invoice", 0, []);
+  assert.equal(second.path, root + "Invoice - " + date + ".md");
+  assert.equal(
+    (await add(s, "Invoice", 0, [])).path,
+    root + "Invoice - " + date + " - 2.md",
+  );
+  await s.close(s.projects.find((x) => x.closed));
+  assert.equal(s.active.length, 3);
+  assert.equal(s.active.find((x) => x.id === p.id).path, p.path);
+});
+test("legacy names and archived state are reconciled without rewriting file content", async () => {
+  const { s, files } = setup();
+  const p = await add(s, "Portal", 0, []);
+  const old = p.path.replace(".md", " - " + p.id.slice(0, 8) + ".md");
+  const raw = p.raw.replace("emos_state: active", "emos_state: done");
+  files.delete(p.path);
+  files.set(old, raw);
+  await s.refreshBatch([p.path, old]);
+  assert.equal(files.get(defaults.projects + "/Completed/Portal.md"), raw);
+  assert(!files.has(old));
+  assert.equal(s.projects.length, 1);
+  assert.equal(s.active.length, 0);
+  files.set(p.path, "Unrelated file");
+  await s.close(s.projects[0]);
+  assert.equal(files.get(p.path), "Unrelated file");
+  assert.equal(
+    s.active[0].path,
+    defaults.projects + "/Portal - " + p.created + ".md",
+  );
+});
+test("a failed move is retried on reindex without losing the closed project", async () => {
+  const { s, files } = setup();
+  const p = await add(s, "Report", 0, []);
+  const rename = s.app.fileManager.renameFile;
+  s.app.fileManager.renameFile = () => {
+    throw Error("busy");
+  };
+  await s.close(p);
+  assert(files.has(p.path));
+  assert(s.projects[0].closed);
+  s.app.fileManager.renameFile = rename;
+  await s.refreshBatch([p.path]);
+  const raw = files.get(p.path);
+  files.set(p.path, raw + "\n");
+  await s.refreshBatch([p.path]);
+  assert.equal(
+    files.get(defaults.projects + "/Completed/Report.md"),
+    raw + "\n",
+  );
 });

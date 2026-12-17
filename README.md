@@ -1,4 +1,4 @@
-# EMOS 0.4.0
+# EMOS 0.5.0
 
 A local desktop plugin for Obsidian. Capture ideas, prioritize projects and manage their tasks without leaving your vault.
 
@@ -40,7 +40,11 @@ For plain Markdown, EMOS records the local time when it first sees a saved entry
 
 ## Files and compatibility
 
-New installations use `EMOS/Inbox.md`, `EMOS/Projects/` and `EMOS/Weeks/`. Existing vaults keep their configured locations. Changing paths in settings does not move files. Each project is one Markdown file. Version 0.4 reads schema 1 and 2. New projects use schema 2 with English template headings.
+New installations use `EMOS/Inbox.md`, `EMOS/Projects/` and `EMOS/Weeks/`. Existing vaults keep their configured locations. Changing paths in settings does not move files. Each project is one Markdown file. Version 0.5 reads schema 1 and 2. New projects use schema 2 with English template headings.
+
+Project files use the project title. If the filename is already taken in either folder, EMOS appends the local creation date, then a number for further collisions on that day. Closing a project moves its file into **Completed** under your projects folder. Reopening moves it back. Finishing a task leaves it with its project until you close the whole project.
+
+On indexing, EMOS removes old matching ID suffixes from project filenames and sorts files between these two folders using the project state. Other subfolders are left alone. Moves use Obsidian’s file manager. Enable automatic internal link updates in Obsidian to keep links current. Use **Rebuild index** to retry a failed move.
 
 On first opening Inbox through EMOS, the plugin backs up a legacy Inbox to `EMOS/Backups/<id>/inbox-original.txt`, verifies the backup and removes the old entry wrappers. It keeps existing capture dates. If the blocks cannot be matched safely, review the original note or use **Split into … entries** on a legacy list. If an unsaved draft from v0.3 exists, use **Recover previous inbox draft** to preview and append it.
 

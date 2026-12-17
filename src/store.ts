@@ -193,7 +193,10 @@ export class Store extends Repository {
         this.errors.get(path) !== oldError ||
         oldInbox !== this.lastInbox;
     }
-    if (changed) this.emit();
+    if (changed) {
+      if (paths.some((path) => path !== this.c.inbox)) await this.organize();
+      this.emit();
+    }
   }
   async rebuild() {
     validate(this.c);
@@ -212,6 +215,7 @@ export class Store extends Repository {
     for (let i = 0; i < paths.length; i += 20)
       await Promise.all(paths.slice(i, i + 20).map((p) => this.refresh(p)));
     this.ready = true;
+    await this.organize();
     this.emit();
   }
   async changeInbox(fn: (raw: string) => string) {
@@ -300,6 +304,102 @@ export class Store extends Repository {
     await this.write({ path: p.path, before: p.raw, after });
     this.emit();
   }
+  private projectPath(
+    base: string,
+    date: string,
+    closed: boolean,
+    source?: string,
+  ) {
+    const root = this.c.projects + "/",
+      archive = root + "Completed/";
+    const names = new Set<string>();
+    const key = (name: string) => name.normalize("NFC").toLowerCase();
+    for (const dir of [root, archive]) {
+      for (const file of this.vault.getFolderByPath(dir.slice(0, -1))
+        ?.children ?? []) {
+        if (file.path !== source) names.add(key(file.name));
+      }
+    }
+    const enc = new TextEncoder();
+    for (let i = 0; ; i++) {
+      const suffix = (i ? " - " + date + (i > 1 ? " - " + i : "") : "") + ".md";
+      let stem = Array.from(base).slice(0, 250).join("");
+      while (enc.encode(stem + suffix).length > 250)
+        stem = Array.from(stem).slice(0, -1).join("");
+      const name = stem + suffix;
+      if (
+        !names.has(key(name)) &&
+        ![root, archive].some(
+          (dir) =>
+            dir + name !== source &&
+            this.vault.getAbstractFileByPath(dir + name),
+        )
+      )
+        return (closed ? archive : root) + name;
+    }
+  }
+  // Restrict automatic moves to the two managed directories. A custom
+  // filename stays intact unless it ends in this project's old ID suffix.
+  private async organize() {
+    if (
+      !this.ready ||
+      this.data.pending ||
+      this.orphanMarkers.length ||
+      !this.alive
+    )
+      return;
+    const root = this.c.projects + "/",
+      archive = root + "Completed/";
+    const errors: string[] = [];
+    for (const p of this.projects.sort(
+      (a, b) =>
+        (a.created ?? "").localeCompare(b.created ?? "") ||
+        a.path.localeCompare(b.path),
+    )) {
+      const dir = p.path.slice(0, p.path.lastIndexOf("/") + 1);
+      if (dir !== root && dir !== archive) continue;
+      const old = p.path.slice(dir.length, -3);
+      const suffix = " - " + p.id.slice(0, 8);
+      const base = old.endsWith(suffix)
+        ? old.slice(0, -suffix.length).trimEnd()
+        : old;
+      if (base === old && dir === (p.closed ? archive : root)) continue;
+      try {
+        const date =
+          p.created && /^\d{4}-\d\d-\d\d$/.test(p.created)
+            ? p.created
+            : stamp().slice(0, 10);
+        const dest = this.projectPath(
+          base || "Project",
+          date,
+          p.closed,
+          p.path,
+        );
+        await this.ensure(dest);
+        const file = this.file(p.path);
+        check(
+          file &&
+            (await this.read(p.path)) === p.raw &&
+            this.alive &&
+            file.path === p.path &&
+            !this.vault.getAbstractFileByPath(dest),
+          "Project or destination changed",
+        );
+        await this.app.fileManager.renameFile(file, dest);
+        await this.refresh(p.path);
+        await this.refresh(dest);
+        check(this.files.get(dest)?.id === p.id, "Cannot verify moved project");
+      } catch (err) {
+        errors.push(p.path + " · " + String(err));
+      }
+    }
+    if (errors.length)
+      new Notice(
+        "Could not organize project files. Use Rebuild index to retry.\n" +
+          errors.join("\n"),
+        10000,
+      );
+  }
   async close(p: Project) {
     check(
       p.closed || !p.tasks.some((t) => !t.done),
@@ -312,6 +412,8 @@ export class Store extends Repository {
         emos_closed: p.closed ? null : '"' + stamp() + '"',
       }),
     );
+    await this.organize();
+    this.emit();
   }
   async task(p: Project, title: string, t?: Task, lane = 0) {
     check(!p.closed);
@@ -382,7 +484,9 @@ export class Store extends Repository {
     const changes = JSON.parse(data) as Write[];
     const writes: Write[] = [];
     for (const change of changes) {
-      const p = this.projects.find((x) => x.path === change.path);
+      check(change.before);
+      const id = this.decode(change.path, change.before).id;
+      const p = this.projects.find((x) => x.id === id);
       check(p && change.before, "Project not found " + change.path);
       const original = this.decode(p.path, change.before);
       check(original.id === p.id);
@@ -504,17 +608,14 @@ export class Store extends Repository {
       });
     } else {
       const base =
-        this.c.projects +
-        "/" +
-        (title
-          .replace(/[\\/:*?"<>|#^[\]]/g, " ")
-          .replace(/^\.+/, "")
+        title
+          .replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ")
+          .replace(/\s+/g, " ")
           .trim()
-          .slice(0, 70) || "Project") +
-        " - " +
-        e.id.slice(0, 8);
-      path = base + ".md";
-      for (let i = 2; this.file(path); i++) path = base + "-" + i + ".md";
+          .replace(/^[.\s]+/, "")
+          .trim()
+          .replace(/\.+$/, "") || "Project";
+      path = this.projectPath(base, stamp().slice(0, 10), false);
       before = null;
       const list = this.active.filter((p) => p.q === q);
       title = this.relocate(title, path);

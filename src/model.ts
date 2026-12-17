@@ -121,6 +121,7 @@ export type Project = {
   note: string;
   q: number;
   rank: number;
+  created?: string;
   closed: boolean;
   tasks: Task[];
   first: number;
@@ -271,6 +272,10 @@ export function parse(
     q,
     rank,
     title: lines[h]!.slice(2),
+    created:
+      typeof f.emos_created === "string"
+        ? f.emos_created.slice(0, 10)
+        : undefined,
     closed: f.emos_state === "done",
     first,
     last,
