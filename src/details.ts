@@ -1,0 +1,111 @@
+import {
+  Component,
+  ItemView,
+  MarkdownRenderer,
+  WorkspaceLeaf,
+  type ViewStateResult,
+} from "obsidian";
+import { btn, closing, open, taskDialog } from "./forms";
+import { groups, labels } from "./model";
+import type { Store } from "./store";
+
+export const detailType = "emos-project";
+export async function showDetails(s: Store, id: string) {
+  const w = s.app.workspace;
+  const leaf =
+    w.getLeavesOfType(detailType)[0] ??
+    w.getRightLeaf(false) ??
+    w.getLeaf("tab");
+  await leaf.setViewState({ type: detailType, state: { id }, active: true });
+  await w.revealLeaf(leaf);
+}
+export class Details extends ItemView {
+  private id = "";
+  private preview?: Component;
+  constructor(
+    leaf: WorkspaceLeaf,
+    private s: Store,
+    private go: (mode: number, id: string) => void,
+  ) {
+    super(leaf);
+  }
+  getViewType() {
+    return detailType;
+  }
+  getDisplayText() {
+    return "EMOS · " + "Project";
+  }
+  getIcon() {
+    return "notebook-text";
+  }
+  getState() {
+    return { id: this.id };
+  }
+  async setState(state: Record<string, unknown>, result: ViewStateResult) {
+    this.id = typeof state?.id === "string" ? state.id : "";
+    await super.setState(state, result);
+    this.draw();
+  }
+  async onOpen() {
+    this.s.listeners.add(this.draw);
+    this.draw();
+  }
+  async onClose() {
+    this.s.listeners.delete(this.draw);
+    this.preview?.unload();
+  }
+  draw = () => {
+    this.preview?.unload();
+    const el = this.contentEl;
+    el.empty();
+    el.addClass("emos-detail");
+    const p = this.s.projects.find((p) => p.id === this.id);
+    if (!p) {
+      el.createDiv({
+        text: this.s.ready
+          ? "Select a project to see its details."
+          : "Loading…",
+      });
+      return;
+    }
+    el.createEl("h3", { text: p.title });
+    el.createEl("small", {
+      text:
+        "Q" +
+        (p.q + 1) +
+        " · " +
+        groups[p.q] +
+        " · " +
+        p.tasks.filter((t) => t.done).length +
+        "/" +
+        p.tasks.length,
+    });
+    const actions = el.createDiv("emos-bar");
+    btn(actions, "Open file", () => open(this.s, p.path));
+    if (!p.closed) btn(actions, "Matrix", () => this.go(1, p.id));
+    btn(actions, p.closed ? "Closed" : "Kanban", () =>
+      this.go(p.closed ? 3 : 2, p.id),
+    );
+    el.createEl("h4", { text: "Notes" });
+    const preview = (this.preview = new Component());
+    preview.load();
+    void MarkdownRenderer.render(
+      this.app,
+      p.note || "No project notes yet",
+      el.createDiv(),
+      p.path,
+      preview,
+    );
+    el.createEl("h4", { text: "Tasks" });
+    for (const task of p.tasks) {
+      const text = labels[task.done ? 5 : task.lane] + " · " + task.title;
+      if (p.closed) el.createDiv({ text });
+      else btn(el, text, () => taskDialog(this.s, p, task), "emos-detail-task");
+    }
+    const footer = el.createDiv("emos-bar");
+    if (!p.closed) btn(footer, "Add task", () => taskDialog(this.s, p));
+    btn(footer, p.closed ? "Reopen" : "Close project", () =>
+      closing(this.s, p),
+    );
+  };
+}

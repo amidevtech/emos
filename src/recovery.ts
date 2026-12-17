@@ -1,0 +1,172 @@
+import { check, inbox, type Entry } from "./model";
+import type { Store, Write } from "./store";
+
+export type Journal = { writes: Write[]; source?: Entry; marker?: string };
+export const markerPattern = /^<!-- emos:pending ([A-Za-z0-9+/=]+) -->\r?$/gm;
+export const equalText = (a: string | null, b: string | null) =>
+  a?.replace(/\r\n/g, "\n") === b?.replace(/\r\n/g, "\n");
+
+export function delta(before: string, after: string) {
+  let start = 0,
+    end = 0;
+  while (start < before.length && before[start] === after[start]) start++;
+  while (
+    end < Math.min(before.length, after.length) - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  )
+    end++;
+  return {
+    start,
+    removed: before.slice(start, before.length - end),
+    inserted: after.slice(start, after.length - end),
+  };
+}
+async function hash(text: string) {
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  return Array.from(new Uint8Array(bytes), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+export async function makeMarker(e: Entry, w: Write) {
+  const patch = delta(w.before ?? "", w.after);
+  const meta = {
+    v: 1,
+    id: e.id,
+    path: w.path,
+    source: await hash(e.raw),
+    before: w.before === null ? null : await hash(w.before),
+    after: await hash(w.after),
+    patch,
+  };
+  let binary = "";
+  for (const b of new TextEncoder().encode(JSON.stringify(meta)))
+    binary += String.fromCharCode(b);
+  return "<!-- emos:pending " + btoa(binary) + " -->";
+}
+// Only a locally prepared journal can authorize a write. Never execute vault comments.
+export async function prepare(s: Store, j: Journal) {
+  const e = j.source;
+  if (!e || !j.marker) return;
+  const raw = await s.read(s.c.inbox);
+  check(raw !== null, "Inbox is missing");
+  const current = inbox(raw).items.find((x) => x.id === e.id);
+  if (!current) {
+    const w = j.writes[0]!;
+    check(
+      !raw.includes(j.marker) && equalText(await s.read(w.path), w.after),
+      "Missing source. Compare files first.",
+    );
+    return;
+  }
+  check(
+    current.raw === e.raw,
+    "The original entry has changed. Compare both versions.",
+  );
+  if (raw.includes(j.marker)) return;
+  check(!raw.match(markerPattern), "Another transfer is pending");
+  await s.changeInbox((text) => {
+    check(text === raw, "Inbox changed");
+    return text.replace(
+      e.raw,
+      () => e.raw + (text.includes("\r\n") ? "\r\n" : "\n") + j.marker!,
+    );
+  });
+}
+export function removeMarker(raw: string, marker: string | undefined) {
+  if (!marker) return raw;
+  return raw
+    .replace("\r\n" + marker, "")
+    .replace("\n" + marker, "")
+    .replace(marker, "");
+}
+export async function finishTransfer(s: Store, j: Journal) {
+  const e = j.source;
+  if (!e) return;
+  const raw = await s.read(s.c.inbox);
+  check(raw !== null, "Inbox is missing");
+  if (inbox(raw).items.some((x) => x.id === e.id)) {
+    await s.changeInbox((text) => {
+      check(
+        text.includes(e.raw) && (!j.marker || text.includes(j.marker)),
+        "Source changed. Keep both versions and compare.",
+      );
+      return removeMarker(text, j.marker).replace(e.raw, "");
+    });
+  }
+}
+export async function resolveDestination(
+  s: Store,
+  w: Write,
+  e: Entry,
+  retry: boolean,
+) {
+  const conflict =
+    "Multiple files contain this entry. Compare the files before continuing.";
+  if (w.path.startsWith(s.c.projects + "/")) {
+    const expected = s.decode(w.path, w.after);
+    const existing = [...s.files.values()].filter(
+      (p) => p.id === expected.id || p.tasks.some((t) => t.id === e.id),
+    );
+    check(
+      existing.length <= 1 &&
+        (!existing.length || existing[0]!.id === expected.id),
+      conflict,
+    );
+    if (existing[0]) w.path = existing[0].path;
+  } else if (retry) {
+    const matches: string[] = [];
+    const folder = s.vault.getFolderByPath?.(s.c.weeks);
+    for (const file of folder?.children ?? []) {
+      if (!file.path.endsWith(".md")) continue;
+      if ((await s.read(file.path))?.includes("^emos-" + e.id))
+        matches.push(file.path);
+    }
+    check(matches.length <= 1, conflict);
+    if (matches[0]) w.path = matches[0];
+  }
+}
+export async function resumeJournal(s: Store, retry = true) {
+  const j = s.data.pending;
+  if (!j) return;
+  check(s.ready, "Wait for indexing to finish");
+  await prepare(s, j);
+  for (const w of j.writes) {
+    check(
+      w.path.startsWith(s.c.projects + "/") ||
+        w.path.startsWith(s.c.weeks + "/"),
+      "Invalid destination",
+    );
+    if (j.source) await resolveDestination(s, w, j.source, retry);
+    const now = await s.read(w.path);
+    if (!equalText(now, w.after)) {
+      check(now === w.before, "Conflict. Compare the file " + w.path);
+      await s.write(w);
+    }
+  }
+  await finishTransfer(s, j);
+  await s.clear();
+}
+export async function confirmExisting(s: Store, current: string) {
+  const j = s.data.pending;
+  check(j?.source && j.writes.length === 1, "No transfer to confirm");
+  const w = j.writes[0]!,
+    e = j.source;
+  await resolveDestination(s, w, e, true);
+  check(current === (await s.read(w.path)), "Destination changed again");
+  if (w.path.startsWith(s.c.projects + "/")) {
+    const p = s.decode(w.path, current);
+    check(
+      p.id === e.id || p.tasks.some((t) => t.id === e.id),
+      "Missing entry ID",
+    );
+  } else
+    check(
+      current.split("^emos-" + e.id).length === 2,
+      "Missing or duplicate entry ID",
+    );
+  await finishTransfer(s, j);
+  await s.clear();
+}

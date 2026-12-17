@@ -1,0 +1,262 @@
+.workspace-leaf-content .view-content.emos-root {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  container-type: inline-size;
+}
+.emos-root,
+.emos-form {
+  font-size: var(--font-ui-small);
+}
+.emos-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.emos-root > .emos-bar {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+.emos-root .emos-capture {
+  margin-inline-start: auto;
+}
+.emos-bar input[type="search"] {
+  width: 132px;
+}
+.emos-root button,
+.emos-root select {
+  font-size: var(--font-ui-smaller);
+  max-width: 100%;
+  padding: 4px 9px;
+  white-space: normal;
+  height: auto;
+  min-height: 26px;
+}
+.emos-scroll {
+  overflow: auto;
+  flex: 1;
+  padding: 16px;
+  scroll-padding: 54px 0 0 214px;
+}
+.emos-inbox {
+  max-width: 780px;
+  margin: auto;
+}
+.emos-text,
+.emos-form pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  padding-block: 10px;
+}
+.emos-root small,
+.emos-form small {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.emos-form {
+  display: grid;
+  gap: 12px;
+}
+.emos-form textarea {
+  min-height: 130px;
+  resize: vertical;
+  line-height: 1.5;
+}
+.emos-form input,
+.emos-form select {
+  width: 100%;
+}
+.emos-warn {
+  padding: 12px;
+  background: var(--background-modifier-error);
+  margin-bottom: 10px;
+}
+.emos-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 100%;
+}
+.emos-group {
+  border-radius: 12px;
+  padding: 14px;
+  background: color-mix(in srgb, var(--emos) 11%, var(--background-primary));
+  border-top: 4px solid var(--emos);
+  min-height: 200px;
+}
+.emos-group h3 {
+  margin: 0 0 4px;
+  font-size: var(--font-ui-medium);
+}
+.emos-card,
+.emos-task {
+  background: var(--background-primary);
+  border-radius: 8px;
+  box-shadow: var(--shadow-s);
+  padding: 12px;
+  margin: 10px 0;
+  border: 1px solid var(--background-modifier-border);
+  border-inline-start: 4px solid var(--emos, var(--color-yellow));
+  overflow-wrap: anywhere;
+}
+.emos-card[draggable="true"],
+.emos-task[draggable="true"] {
+  cursor: grab;
+}
+.emos-card > .emos-bar {
+  margin-top: 8px;
+}
+.emos-root button.emos-title {
+  display: block;
+  color: var(--text-normal);
+  text-align: left;
+  background: none;
+  box-shadow: none;
+  padding: 4px 0;
+  font-size: var(--font-ui-small);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.emos-root button.emos-title:hover {
+  color: var(--text-accent);
+}
+.emos-row {
+  display: grid;
+  grid-template-columns: 200px repeat(6, minmax(135px, 1fr));
+  min-width: 1010px;
+}
+.emos-row > div {
+  padding: 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  border-inline-end: 1px solid var(--background-modifier-border);
+}
+.emos-row > div:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--background-secondary);
+}
+.emos-row > .emos-topic {
+  border-inline-start: 5px solid var(--emos);
+}
+.emos-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  font-weight: 650;
+  background: var(--background-secondary);
+}
+.emos-head > div {
+  border-top: 3px solid var(--background-modifier-border);
+}
+.emos-head > div:nth-child(2) {
+  border-color: #85ade4;
+}
+.emos-head > div:nth-child(3) {
+  border-color: #baa0ec;
+}
+.emos-head > div:nth-child(4) {
+  border-color: #589bc9;
+}
+.emos-head > div:nth-child(5) {
+  border-color: #eeac6e;
+}
+.emos-head > div:nth-child(6) {
+  border-color: #dd959a;
+}
+.emos-head > div:nth-child(7) {
+  border-color: #61b284;
+}
+.emos-topic button {
+  margin: 2px;
+}
+.emos-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 6px;
+  margin: 0 0 6px;
+  background: color-mix(in srgb, var(--emos) 10%, var(--background-primary));
+}
+.emos-task input {
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+.emos-task .emos-title {
+  min-width: 0;
+}
+.emos-cell:last-child .emos-title {
+  text-decoration: line-through;
+  opacity: 0.72;
+}
+.emos-target {
+  outline: 2px dashed var(--interactive-accent);
+  outline-offset: -3px;
+}
+.emos-above {
+  box-shadow: 0 -4px var(--interactive-accent);
+}
+.emos-below {
+  box-shadow: 0 4px var(--interactive-accent);
+}
+@container (max-width:680px) {
+  .emos-grid {
+    grid-template-columns: 1fr;
+  }
+  .emos-row {
+    display: block;
+    min-width: 0;
+    border: 1px solid var(--background-modifier-border);
+    margin-bottom: 12px;
+  }
+  .emos-head,
+  .emos-cell:empty {
+    display: none;
+  }
+  .emos-cell:before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .emos-scroll {
+    scroll-padding: 16px;
+  }
+}
+.emos-root .emos-collapse {
+  display: none;
+}
+@container (max-width:680px) {
+  .emos-root .emos-collapse {
+    display: inline-flex;
+  }
+  .emos-collapsed .emos-cell {
+    display: none;
+  }
+}
+.emos-handle {
+  cursor: grab;
+  color: var(--text-muted);
+  margin-right: 5px;
+  user-select: none;
+}
+.emos-task .emos-handle {
+  align-self: center;
+}
+.emos-detail .emos-bar {
+  margin: 12px 0;
+}
+.emos-detail button.emos-detail-task {
+  display: block;
+  width: 100%;
+  height: auto;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  margin-bottom: 4px;
+}
