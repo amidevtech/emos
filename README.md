@@ -1,4 +1,4 @@
-# EMOS 0.3.0
+# EMOS 0.4.0
 
 A local desktop plugin for Obsidian. Capture ideas, prioritize projects and manage their tasks without leaving your vault.
 
@@ -6,41 +6,50 @@ A local desktop plugin for Obsidian. Capture ideas, prioritize projects and mana
 
 Install `manifest.json`, `main.js` and `styles.css` in `.obsidian/plugins/emos/`. Enable EMOS under **Settings → Community plugins**. After replacing the files, toggle EMOS off and on to load the new version.
 
-- Open the dashboard from the ribbon or search for **EMOS** in the command palette. Assign a shortcut to **Quick capture** under **Settings → Hotkeys**.
-- **Quick capture** focuses the inline rapid log in Inbox. Write or paste a list and save it with **Cmd+Enter** on macOS, **Ctrl+Enter** elsewhere or **Add to inbox**.
-- In **Inbox**, send an entry to the weekly note, send it to the matrix or add it to an active project. Weekly notes use the local date of capture and the ISO week year.
+- **Open inbox** opens the Inbox note in Obsidian’s Markdown editor. **Quick capture** moves the cursor to the end of the note. Both are available in the command palette and can be assigned a hotkey.
+- Choose the **Open Structured Inbox** icon in the note header, use the dashboard ribbon icon or run **Open Structured Inbox**. This opens a separate tab with actions for each entry.
 - In **Matrix**, drag a project by its grip or use the ordering controls and quadrant selector. Clear search to reorder. Select its title to find the corresponding Kanban row. **Notes** opens project details in the right sidebar.
 - In **Kanban**, select a project title to open its details. Move tasks horizontally within that project or select a task to change its status. New tasks start in TODO. Calendar is a manual stage. The project keeps its rank and color when tasks move.
 - After the last task is completed, choose **Close project** or **Later**. Closed projects leave the active boards. Use **Closed → Reopen** to restore a project. Reopening retains task completion.
 - To edit notes in Markdown, choose **Open file** in the sidebar. Preserve the YAML properties, section markers, status tags and block IDs. Use one checkbox per task without nesting. Checking it moves it to Done. Unchecking restores the previous stage.
 
-## Rapid logging
+## Inbox and Structured Inbox
+
+Write directly in the note using your usual Obsidian shortcuts, links, lists and checkboxes. Obsidian saves your changes. The structured tab refreshes after each save.
 
 ```markdown
+### Work
 - Client portal
   - Check the release notes
   - [ ] Reproduce the issue
   - [ ] Contact support
 - Waiting for a reply
+
+### Admin
 - [ ] Approve invoices
 ```
 
-This creates three inbox entries in a single save. Each top-level bullet starts a new entry. Indented lines stay with their parent. Plain text without list markers stays together. The counter shows how many entries will be added.
+This example produces three cards. Headings from `#` through `######` separate sections and never become cards. Each top-level bullet starts a new card. Indented notes and checkboxes stay with their parent. A standalone paragraph also becomes a card. Blank lines separate paragraphs. Properties, fenced code blocks and standalone comments are ignored.
 
-**Enter** continues the bullet or checkbox. On an empty bullet it moves out one level or ends the list. **Shift+Enter** inserts a plain line break. Use **Tab** and **Shift+Tab** to change the indentation of list items, or use the toolbar. **Esc** leaves the editor. The draft stays in local storage for this vault until saved or cleared. It is not a synchronized note.
+- **Send to matrix** on the first card previews a project with two tasks and a note. Review the title, quadrant and task list. Completed checkboxes retain their status.
+- **Add to project** sends the entry to an existing active project.
+- **Send to weekly note** moves the whole outline to the ISO week of capture. EMOS removes the selected block from Inbox only after verifying the destination. Section headings remain in place.
+- **Edit** opens the note at that entry. **Skip** advances to the next card without changing the note.
 
-Choose **Send to matrix** on the first entry to review a project with two tasks and a note. Review the title, quadrant and task list before moving it. Completed checkboxes retain their status. The Kanban board uses a flat list of tasks for each project. **Send to weekly note** preserves the whole outline. For older entries containing several top-level bullets, **Split into … entries** separates the list in place. **Edit** opens the entry in place. Adding another top-level bullet during editing splits it into a separate entry with the original capture date.
+For plain Markdown, EMOS records the local time when it first sees a saved entry. The local index in `data.json` stores fingerprints, line numbers, timestamps and IDs. Moving an unchanged entry or editing it in place usually preserves its date. Simultaneous moves and edits, identical entries, or deleting this index can affect date matching. If EMOS is disabled while writing, new entries receive the date of the next scan.
 
 ## Files and compatibility
 
-New installations use `EMOS/Inbox.md`, `EMOS/Projects/` and `EMOS/Weeks/`. Existing vaults keep their configured locations. Changing paths in settings does not move files. Each project is one Markdown file. Version 0.3 reads schema 1 and 2. New projects use schema 2 with English template headings.
+New installations use `EMOS/Inbox.md`, `EMOS/Projects/` and `EMOS/Weeks/`. Existing vaults keep their configured locations. Changing paths in settings does not move files. Each project is one Markdown file. Version 0.4 reads schema 1 and 2. New projects use schema 2 with English template headings.
+
+On first opening Inbox through EMOS, the plugin backs up a legacy Inbox to `EMOS/Backups/<id>/inbox-original.txt`, verifies the backup and removes the old entry wrappers. It keeps existing capture dates. If the blocks cannot be matched safely, review the original note or use **Split into … entries** on a legacy list. If an unsaved draft from v0.3 exists, use **Recover previous inbox draft** to preview and append it.
 
 **Upgrade legacy projects to English headings** previews the template changes before saving a backup to `EMOS/Backups/`. It leaves folder names and your own text alone. **Restore pre-upgrade projects** restores files that still match the upgraded versions. If any file has changed, compare it with the backup first. Newer unsupported schemas are excluded from board edits.
 
 ## Recovery
 
 - **Resume** retries an interrupted operation. **Compare** shows the current and expected text. Accept an existing result only after verifying its contents. **Discard recovery plan** keeps existing files and removes the recovery metadata. Check for duplicates before routing the same entry again.
-- A transfer temporarily stores a base64-encoded marker in the inbox and a local plan with file snapshots in the plugin's `data.json`. Base64 does not encrypt data. Keep these files until the operation finishes. A synchronized marker without its local plan needs manual review. EMOS never runs arbitrary instructions from a note.
+- An interrupted transfer leaves a local recovery plan with file snapshots and source checksums in `data.json`. Keep it until the transfer finishes. Older transfers may also have an Inbox comment. If that comment arrives without its local plan, review the files manually.
 - Bulk reordering requires review and creates a JSON backup. **Restore order from the last backup** restores positions while keeping the current notes and tasks. **Rebuild index** reloads your files.
 - EMOS works offline. Vault sync is separate. Avoid simultaneous editing on multiple devices and keep backups. Check unusual relative links after moving content.
 

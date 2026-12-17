@@ -55,7 +55,16 @@ export function week(at: string) {
     pad(1 + Math.floor((d.getTime() - Date.UTC(y, 0, 1)) / 604800000))
   );
 }
-export type Entry = { id: string; at: string; text: string; raw: string };
+export type Entry = {
+  from?: number;
+  to?: number;
+  line?: number;
+  section?: string;
+  id: string;
+  at: string;
+  text: string;
+  raw: string;
+};
 export function entry(text: string, id = uid(), at = stamp()) {
   check(text.trim(), "Enter some text");
   return (

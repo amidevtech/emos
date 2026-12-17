@@ -1,3 +1,4 @@
+import { registerInbox, syncInbox } from "./native-inbox";
 import { Plugin, Notice } from "obsidian";
 import { Store, defaults, type Data } from "./store";
 import { Board, names, types } from "./ui";
@@ -64,13 +65,24 @@ export default class Emos extends Plugin {
         return true;
       },
     });
-    const go = (n: number, id?: string, focus = false) => {
-      void this.show(n, id, focus);
+    const go = (n: number, id?: string) => {
+      if (n === 0)
+        s.action(async () => {
+          await syncInbox(s);
+          await this.show(n, id);
+        });
+      else void this.show(n, id);
     };
+    registerInbox(this, s, () => go(0));
     types.forEach((type, i) => {
       this.registerView(type, (leaf) => new Board(leaf, s, i, go));
       this.addCommand({
-        id: ["open-inbox", "open-matrix", "open-kanban", "open-closed"][i]!,
+        id: [
+          "open-structured-inbox",
+          "open-matrix",
+          "open-kanban",
+          "open-closed",
+        ][i]!,
         name: "Open " + names[i],
         callback: () => go(i),
       });
@@ -78,13 +90,6 @@ export default class Emos extends Plugin {
     this.addRibbonIcon("layout-dashboard", "Open " + this.manifest.name, () =>
       go(0),
     );
-    this.addCommand({
-      id: "capture",
-      name: "Quick capture",
-      callback: () => {
-        void this.show(0, undefined, true);
-      },
-    });
     this.addCommand({
       id: "rebuild-index",
       name: "Rebuild index",
@@ -133,14 +138,14 @@ export default class Emos extends Plugin {
   onunload() {
     this.store.alive = false;
   }
-  async show(i: number, id?: string, focus = false) {
+  async show(i: number, id?: string) {
     const w = this.app.workspace,
       type = types[i]!;
     const leaf = w.getLeavesOfType(type)[0] ?? w.getLeaf("tab");
     if (leaf.getViewState().type !== type)
       await leaf.setViewState({ type, active: true });
     await w.revealLeaf(leaf);
-    if (focus && leaf.view instanceof Board) leaf.view.focusLog();
+
     if (id && leaf.view instanceof Board) {
       leaf.view.filter = "";
       leaf.view.draw();

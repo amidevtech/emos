@@ -1,7 +1,15 @@
+import { digest, withoutEntry } from "./inbox";
 import { check, inbox, type Entry } from "./model";
 import type { Store, Write } from "./store";
 
-export type Journal = { writes: Write[]; source?: Entry; marker?: string };
+export type Journal = {
+  sourceHash?: string;
+  cleanHash?: string;
+  inboxPath?: string;
+  writes: Write[];
+  source?: Entry;
+  marker?: string;
+};
 export const markerPattern = /^<!-- emos:pending ([A-Za-z0-9+/=]+) -->\r?$/gm;
 export const equalText = (a: string | null, b: string | null) =>
   a?.replace(/\r\n/g, "\n") === b?.replace(/\r\n/g, "\n");
@@ -21,24 +29,15 @@ export function delta(before: string, after: string) {
     inserted: after.slice(start, after.length - end),
   };
 }
-async function hash(text: string) {
-  const bytes = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(text),
-  );
-  return Array.from(new Uint8Array(bytes), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-}
 export async function makeMarker(e: Entry, w: Write) {
   const patch = delta(w.before ?? "", w.after);
   const meta = {
     v: 1,
     id: e.id,
     path: w.path,
-    source: await hash(e.raw),
-    before: w.before === null ? null : await hash(w.before),
-    after: await hash(w.after),
+    source: await digest(e.raw),
+    before: w.before === null ? null : await digest(w.before),
+    after: await digest(w.after),
     patch,
   };
   let binary = "";
@@ -49,6 +48,21 @@ export async function makeMarker(e: Entry, w: Write) {
 // Only a locally prepared journal can authorize a write. Never execute vault comments.
 export async function prepare(s: Store, j: Journal) {
   const e = j.source;
+  if (e && j.sourceHash) {
+    check(j.inboxPath === s.c.inbox, "Inbox location changed");
+    const raw = await s.read(s.c.inbox);
+    check(raw !== null, "Inbox is missing");
+    const hash = await digest(raw);
+    if (hash === j.cleanHash) {
+      const target = j.writes[0]!;
+      check(
+        equalText(await s.read(target.path), target.after),
+        "Destination no longer matches",
+      );
+    } else
+      check(hash === j.sourceHash, "Inbox changed. Compare before resuming.");
+    return;
+  }
   if (!e || !j.marker) return;
   const raw = await s.read(s.c.inbox);
   check(raw !== null, "Inbox is missing");
@@ -87,6 +101,17 @@ export async function finishTransfer(s: Store, j: Journal) {
   if (!e) return;
   const raw = await s.read(s.c.inbox);
   check(raw !== null, "Inbox is missing");
+  if (j.sourceHash) {
+    check(j.inboxPath === s.c.inbox, "Inbox location changed");
+    const hash = await digest(raw);
+    if (hash === j.cleanHash) return;
+    check(hash === j.sourceHash, "Inbox changed. Both copies have been kept.");
+    await s.changeInbox((text) => {
+      check(text === raw, "Inbox changed");
+      return withoutEntry(text, e);
+    });
+    return;
+  }
   if (inbox(raw).items.some((x) => x.id === e.id)) {
     await s.changeInbox((text) => {
       check(

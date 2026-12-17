@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export * from './src/store'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -128,7 +128,8 @@ test("weekly transfer retry after failed source cleanup", async () => {
   await assert.rejects(s.route(e, "week", "", 0, []));
   assert(s.data.pending);
   assert(files.get(path).includes(e.id));
-  assert(files.get(defaults.inbox).includes("emos:pending"));
+  assert.equal(files.get(defaults.inbox).includes("<!-- emos:"), false);
+  assert(s.data.pending.sourceHash);
   assert.equal(s.items.length, 1);
   s.vault.process = process;
   await s.resume();
@@ -220,13 +221,16 @@ test("compaction snapshot and restore", async () => {
   await s.restore();
   assert.equal(s.active[1].title, "Two");
 });
-test("raw inbox import keeps unrelated content", async () => {
+test("plain paragraphs appear without import or source rewrites", async () => {
   const { s, files } = setup();
-  files.set(defaults.inbox, "# Inbox Brain Dump\n\nJeden\nDwa");
+  const original = "# Inbox Brain Dump\n\nOne\ncontinued\n\nTwo";
+  files.set(defaults.inbox, original);
   await s.refresh(defaults.inbox);
-  await s.importText("Jeden");
-  assert.equal(s.items[0].text, "Jeden");
-  assert.equal(s.rest, "Dwa");
+  assert.deepEqual(
+    s.items.map((x) => x.text),
+    ["One\ncontinued", "Two"],
+  );
+  assert.equal(files.get(defaults.inbox), original);
 });
 test("manual checkbox and code samples", async () => {
   const { s, files } = setup();
@@ -524,28 +528,12 @@ test("rapid log editing splits new sibling bullets without changing the original
   await s.edit(e, "- Parent\n  - Note\n- [ ] Next");
   assert.equal(s.items.length, 3);
   assert.equal(s.items[0].id, e.id);
-  assert.equal(s.items[1].at, e.at);
+  assert.equal(s.items[0].at, e.at);
   assert.equal(s.items[2].id, last.id);
   assert.equal(
     files.get(defaults.inbox).replaceAll("\r\n", "").includes("\n"),
     false,
   );
-});
-test("keyboard commands continue, indent, outdent and exit lists", () => {
-  const change = (text, action, start = text.length, end = start) => {
-    const edit = M.listEdit(text, start, end, action);
-    return edit
-      ? text.slice(0, edit.from) + edit.text + text.slice(edit.to)
-      : text;
-  };
-  assert.equal(change("- Note", "continue"), "- Note\n- ");
-  assert.equal(change("  - [x] Done", "continue"), "  - [x] Done\n  - [ ] ");
-  assert.equal(change("- ", "indent"), "  - ");
-  assert.equal(change("  - ", "task"), "  - [ ] ");
-  assert.equal(change("  - [ ] ", "continue"), "- [ ] ");
-  assert.equal(change("- [ ] ", "continue"), "");
-  assert.equal(change("- A\n- B", "indent", 0, 7), "  - A\n  - B");
-  assert.equal(change("  - Child", "outdent"), "- Child");
 });
 test("failed batch leaves previous entries intact", async () => {
   const { s, files } = setup();
@@ -557,4 +545,221 @@ test("failed batch leaves previous entries intact", async () => {
   await assert.rejects(s.capture(dailyLog));
   assert.equal(files.get(defaults.inbox), before);
   assert.equal(s.items.length, 1);
+});
+
+test("native headings separate entries without becoming actionable", async () => {
+  const { s, files } = setup();
+  const raw = [
+    "---",
+    "tags: [inbox]",
+    "---",
+    "# Inbox",
+    "### Work",
+    "- Project",
+    "  - A note",
+    "",
+    "  - [ ] One",
+    "  - [x] Two",
+    "### Home",
+    "- [ ] Three",
+    "###",
+    "A paragraph",
+    "continued",
+    "",
+    "#tag",
+    "~~~md",
+    "### Fake",
+    "- [ ] Not a task",
+    "~~~",
+    "%% hidden %%",
+    "<!-- hidden -->",
+  ].join("\n");
+  files.set(defaults.inbox, raw);
+  await s.refresh(defaults.inbox);
+  assert.deepEqual(
+    s.items.map((x) => x.section),
+    ["Work", "Home", "", ""],
+  );
+  assert.deepEqual(
+    s.items.map((x) => x.line),
+    [5, 11, 13, 16],
+  );
+  assert.deepEqual(M.outline(s.items[0].text).tasks, [
+    { title: "One", done: false },
+    { title: "Two", done: true },
+  ]);
+  assert.equal(s.items[2].text, "A paragraph\ncontinued");
+  assert.equal(s.items[3].text, "#tag");
+  assert.equal(files.get(defaults.inbox), raw);
+  assert(!JSON.stringify(s.data.inboxIndex).includes("A paragraph"));
+});
+test("routing one identical native bullet keeps its sibling, section and line endings", async () => {
+  const { s, files } = setup();
+  const raw =
+    "### First\r\n- Repeat\r\n### Second\r\n- Repeat\r\n- Repeated\r\n";
+  files.set(defaults.inbox, raw);
+  await s.refresh(defaults.inbox);
+  const [first, second] = s.items;
+  await s.route(second, "week", "", 0, []);
+  assert.equal(
+    files.get(defaults.inbox),
+    "### First\r\n- Repeat\r\n### Second\r\n- Repeated\r\n",
+  );
+  assert.equal(s.items[0].id, first.id);
+  assert.equal(s.items.length, 2);
+  assert(!s.data.pending);
+  assert(!files.get(defaults.inbox).includes("<!--"));
+});
+test("adjacent identical items have separate stable IDs across removal and restart", async () => {
+  const { s, files } = setup();
+  files.set(defaults.inbox, "- A\n- A\n");
+  await s.refresh(defaults.inbox);
+  const [first, second] = s.items;
+  await s.route(first, "single", "A", 0, []);
+  assert.equal(s.items[0].id, second.id);
+  const other = new Store(s.app, structuredClone(s.data), async () => {});
+  await other.refresh(defaults.inbox);
+  assert.equal(other.items[0].id, second.id);
+  await s.route(s.items[0], "single", "A", 1, []);
+  assert.equal(s.active.length, 2);
+  assert.equal(files.get(defaults.inbox), "");
+});
+test("legacy wrappers are backed up and removed once without changing original dates", async () => {
+  const { s, files } = setup();
+  const old =
+    "# Inbox Brain Dump\n\n\n\n" +
+    entry("- Note\n", "note-id", "2026-12-20T23:59:00+01:00") +
+    "\n\n" +
+    entry(
+      "- Project\n  - [ ] Task",
+      "project-id",
+      "2026-12-21T01:00:00+01:00",
+    ) +
+    "\n";
+  files.set(defaults.inbox, old);
+  await s.refresh(defaults.inbox);
+  await s.convertLegacy();
+  await s.convertLegacy();
+  const backups = [...files.keys()].filter((x) =>
+    x.endsWith("inbox-original.txt"),
+  );
+  assert.equal(backups.length, 1);
+  assert.equal(files.get(backups[0]), old);
+  assert.equal(
+    files.get(defaults.inbox),
+    "# Inbox Brain Dump\n\n- Note\n\n- Project\n  - [ ] Task\n",
+  );
+  assert.deepEqual(
+    s.items.map((x) => x.id),
+    ["note-id", "project-id"],
+  );
+  assert.equal(s.items[0].at, "2026-12-20T23:59:00+01:00");
+  await s.route(s.items[0], "week", "", 0, []);
+  assert(files.get(defaults.weeks + "/2026-W51.md").includes("- Note"));
+});
+test("stale cards cannot delete modified content in a native note", async () => {
+  const { s, files } = setup();
+  files.set(defaults.inbox, "### One\n- Start");
+  await s.refresh(defaults.inbox);
+  const original = s.items[0];
+  files.set(defaults.inbox, "### One\n- Start here");
+  await assert.rejects(s.route(original, "week", "", 0, []));
+  assert.equal(files.size, 1);
+  await s.refresh(defaults.inbox);
+  assert.equal(s.items[0].id, original.id);
+  assert.equal(s.items[0].at, original.at);
+  assert.equal(s.items[0].text, "- Start here");
+});
+test("native entries preserve first-seen week through reorder and restart", async () => {
+  const first = await M.indexInbox(
+    "### Notes\n- A\n- B",
+    [],
+    "2026-12-20T23:58:02+01:00",
+  );
+  const after = await M.indexInbox(
+    "### Morning\n- B\n- C\n- A",
+    first.rows,
+    "2026-12-21T08:03:00+01:00",
+  );
+  assert.deepEqual(
+    after.items.map((x) => week(x.at)),
+    ["2026-W51", "2026-W52", "2026-W51"],
+  );
+  assert.equal(after.items[2].id, first.items[0].id);
+});
+
+test("Edit and Quick capture reuse the native Markdown editor, including unsaved edits", async () => {
+  const { s, files } = setup();
+  const path = defaults.inbox;
+  let content = "### Morning\n- First\n- Second\n",
+    cursor,
+    focused = false,
+    revealed = 0;
+  files.set(path, content);
+  await s.refresh(path);
+  const view = Object.assign(new M.MarkdownView(), {
+    getMode: () => "source",
+    file: { path },
+    save: async () => files.set(path, content),
+    editor: {
+      getValue: () => content,
+      getLine: (n) => content.split("\n")[n],
+      lastLine: () => content.split("\n").length - 1,
+      setCursor: (pos) => {
+        cursor = pos;
+      },
+      scrollIntoView: () => {},
+      focus: () => {
+        focused = true;
+      },
+    },
+  });
+  const leaf = { view };
+  view.leaf = leaf;
+  s.app.workspace = {
+    getLeavesOfType: () => [leaf],
+    revealLeaf: async (active) => {
+      assert.equal(active, leaf);
+      revealed++;
+    },
+  };
+  content = "### Morning\n\n- First\n- Second\n- Third\n";
+  await M.openInbox(s, s.items[1]);
+  assert.equal(s.items.length, 3);
+  assert.deepEqual(cursor, { line: 3, ch: 8 });
+  assert(focused);
+  await M.openInbox(s, undefined, true);
+  assert.equal(revealed, 2);
+  assert.deepEqual(cursor, { line: 5, ch: 0 });
+  assert.equal(files.get(path), content);
+});
+test("unconvertible legacy content still opens for manual review without rewriting the note", async () => {
+  const { s, files } = setup();
+  const path = defaults.inbox;
+  const raw = entry("- Two\n- Blocks");
+  files.set(path, raw);
+  let state;
+  const leaf = {
+    view: {},
+    setViewState: async (next) => {
+      state = next;
+      leaf.view = Object.assign(new M.MarkdownView(), {
+        file: { path },
+        editor: { focus: () => {} },
+      });
+    },
+  };
+  s.app.workspace = {
+    getLeavesOfType: () => [],
+    getLeaf: () => leaf,
+    revealLeaf: async () => {},
+  };
+  await M.openInbox(s);
+  assert.deepEqual(state, {
+    type: "markdown",
+    active: true,
+    state: { file: path, mode: "source" },
+  });
+  assert.equal(files.get(path), raw);
+  assert.equal(files.size, 1);
 });

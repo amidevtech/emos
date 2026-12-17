@@ -1,7 +1,14 @@
-import { splitLog, outline, taskInput } from "./rapid-log";
+import {
+  indexInbox,
+  scanInbox,
+  digest,
+  withoutEntry,
+  cleanLegacy,
+  type InboxIndex,
+} from "./inbox";
+import { outline, taskInput } from "./rapid-log";
 import { Repository } from "./repository";
 import {
-  makeMarker,
   resumeJournal,
   removeMarker,
   markerPattern,
@@ -11,9 +18,7 @@ import { App, Notice, TFile, TFolder, normalizePath } from "obsidian";
 import {
   check,
   createProject,
-  entry,
   fields,
-  inbox,
   justFinished,
   linesOf,
   order,
@@ -37,6 +42,7 @@ export type Config = typeof defaults;
 export type Write = { path: string; before: string | null; after: string };
 
 export type Data = {
+  inboxIndex?: InboxIndex;
   config: Config;
   pending?: Journal;
   migration?: string;
@@ -63,13 +69,14 @@ export class Store extends Repository {
   files = new Map<string, Project>();
   errors = new Map<string, string>();
   items: Entry[] = [];
-  rest = "";
+
   orphanMarkers: string[] = [];
   chain = Promise.resolve();
   ready = false;
 
   listeners = new Set<() => void>();
   review: (writes: Write[]) => Promise<boolean> = async () => false;
+  openNote: (entry?: Entry, quick?: boolean) => void = () => {};
   inspect: (p: Project) => void = () => {};
   finish: (p: Project) => void = () => {};
   constructor(
@@ -130,9 +137,28 @@ export class Store extends Repository {
       const raw = await this.read(path);
       if (path === this.c.inbox) {
         this.lastInbox = raw;
-        const parsed = inbox(raw ?? "");
-        this.items = parsed.items;
-        this.rest = parsed.rest;
+        const saved = this.data.inboxIndex;
+        const previous = saved?.path === path ? saved.rows : [];
+        const pending = this.data.pending;
+        const removed =
+          pending?.cleanHash && pending.cleanHash === (await digest(raw ?? ""))
+            ? pending.source?.id
+            : undefined;
+        const { items, rows } = await indexInbox(
+          raw ?? "",
+          previous.filter((row) => row.id !== removed),
+        );
+        const next = { path, rows };
+        this.items = items;
+        if (JSON.stringify(saved) !== JSON.stringify(next)) {
+          this.data.inboxIndex = next;
+          try {
+            await this.save();
+          } catch (err) {
+            this.data.inboxIndex = saved;
+            throw err;
+          }
+        }
         this.orphanMarkers = (raw?.match(markerPattern) ?? [])
           .map((x) => x.trim())
           .filter((x) => x !== this.data.pending?.marker);
@@ -152,7 +178,6 @@ export class Store extends Repository {
       this.errors.set(path, String(e));
       if (path === this.c.inbox) {
         this.items = [];
-        this.rest = "";
       }
     }
   }
@@ -192,67 +217,72 @@ export class Store extends Repository {
   async changeInbox(fn: (raw: string) => string) {
     validate(this.c);
     const path = this.c.inbox,
-      before = await this.read(path),
-      raw = before ?? "# Inbox Brain Dump\n";
-    inbox(raw);
-    const after = fn(raw);
-    inbox(after);
-    await this.write({ path, before, after });
+      before = await this.read(path);
+    const after = fn(before ?? "");
+    scanInbox(after);
+    if (after !== before) await this.write({ path, before, after });
     this.emit();
   }
-  private blocks(text: string, raw: string) {
-    const parts = splitLog(text);
-    check(parts.length, "Enter a note or task");
-    const at = stamp();
-    const newline = raw.includes("\r\n") ? "\r\n" : "\n";
-    return parts
-      .map((part) => entry(part, uid(), at))
-      .join("\n\n")
-      .replace(/\n/g, newline);
-  }
   async capture(text: string) {
+    check(text.trim(), "Enter a note or task");
     await this.changeInbox((raw) => {
-      const newline = raw.includes("\r\n") ? "\r\n" : "\n";
+      const nl = raw.includes("\r\n") ? "\r\n" : "\n";
       return (
         raw +
-        (raw.endsWith("\n") ? newline : newline + newline) +
-        this.blocks(text, raw) +
-        newline
+        (raw ? (raw.endsWith("\n") ? nl : nl + nl) : "") +
+        text.trim().replace(/\r?\n/g, nl) +
+        nl
       );
     });
   }
-  async importText(text: string) {
-    check(text.trim() && this.rest.includes(text), "Select unrecognized text");
-    await this.changeInbox((raw) => {
-      check(raw.split(text).length === 2, "Select a unique passage");
-      const before = inbox(raw).items;
-      const next = raw.replace(
-        text,
-        () => "\n" + this.blocks(text, raw) + "\n",
-      );
-      const after = inbox(next).items;
-      check(
-        before.every((e) => after.some((x) => x.raw === e.raw)) &&
-          after.length === before.length + splitLog(text).length,
-        "Cannot replace this selection safely",
-      );
-      return next;
+  async convertLegacy() {
+    if (this.data.pending || this.orphanMarkers.length) return;
+    const raw = await this.read(this.c.inbox);
+    if (!raw?.includes("<!-- emos:entry ")) return;
+    const spans = scanInbox(raw);
+    const clean = cleanLegacy(raw, spans);
+    if (clean === raw) return;
+    const original = spans.map((x) => x.text.trim());
+    const converted = scanInbox(clean).map((x) => x.text.trim());
+    check(
+      JSON.stringify(original) === JSON.stringify(converted),
+      "Legacy entries contain multiple blocks. Split them in Structured Inbox or review the original note.",
+    );
+    const backup = "EMOS/Backups/" + uid() + "/inbox-original.txt";
+    await this.ensure(backup);
+    await this.vault.create(backup, raw);
+    check((await this.read(backup)) === raw, "Could not verify inbox backup");
+    await this.changeInbox((current) => {
+      check(current === raw, "Inbox changed. Try again.");
+      return clean;
     });
+    new Notice("Inbox converted to plain Markdown. Backup saved to " + backup);
+  }
+  async checkSource(e: Entry) {
+    const raw = await this.read(this.c.inbox);
+    check(
+      raw !== null &&
+        raw === this.lastInbox &&
+        this.items.some(
+          (x) => x.id === e.id && x.from === e.from && x.raw === e.raw,
+        ),
+      "Inbox changed. Review the entry again.",
+    );
+    return raw;
   }
   async edit(e: Entry, text: string) {
-    check(this.data.pending?.source?.id !== e.id);
+    this.guard();
+    check(text.trim(), "Enter a note or task");
+    const original = await this.checkSource(e);
     await this.changeInbox((raw) => {
-      check(raw.includes(e.raw), "Entry changed");
-      const parts = splitLog(text);
-      check(parts.length, "Enter a note or task");
-      const newline = raw.includes("\r\n") ? "\r\n" : "\n";
-      const blocks = parts
-        .map((part, i) => entry(part, i ? uid() : e.id, e.at))
-        .join("\n\n")
-        .replace(/\n/g, newline);
-      return raw.replace(
-        e.raw,
-        () => blocks + (e.raw.endsWith("\r") ? "\r" : ""),
+      check(
+        raw === original && e.from !== undefined && e.to !== undefined,
+        "Inbox changed",
+      );
+      return (
+        raw.slice(0, e.from) +
+        text.trim().replace(/\r?\n/g, raw.includes("\r\n") ? "\r\n" : "\n") +
+        raw.slice(e.to)
       );
     });
   }
@@ -369,7 +399,12 @@ export class Store extends Repository {
   }
   async start(j: Journal) {
     this.guard();
-    if (j.source) j.marker = await makeMarker(j.source, j.writes[0]!);
+    if (j.source) {
+      const raw = await this.checkSource(j.source);
+      j.inboxPath = this.c.inbox;
+      j.sourceHash = await digest(raw);
+      j.cleanHash = await digest(withoutEntry(raw, j.source));
+    }
     this.data.pending = j;
     try {
       await this.save();
@@ -385,6 +420,7 @@ export class Store extends Repository {
   async discard() {
     const marker = this.data.pending?.marker;
     if (marker) await this.changeInbox((text) => removeMarker(text, marker));
+    await this.refresh(this.c.inbox);
     await this.clear();
   }
   async clear() {
@@ -407,11 +443,10 @@ export class Store extends Repository {
     target?: Project,
   ) {
     this.guard(target);
-    const source = await this.read(this.c.inbox);
-    check(
-      source && inbox(source).items.some((x) => x.raw === e.raw),
-      "Inbox entry changed",
-    );
+    const current = this.items.find((x) => x.id === e.id && x.raw === e.raw);
+    check(current, "Inbox entry changed");
+    e = current;
+    await this.checkSource(e);
     check(
       ![...this.files.values()].some(
         (p) => p.id === e.id || p.tasks.some((t) => t.id === e.id),

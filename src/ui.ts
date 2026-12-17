@@ -1,4 +1,3 @@
-import { Composer } from "./composer";
 import { outline, splitLog } from "./rapid-log";
 import { recoveryBanner } from "./recovery-ui";
 import { ItemView, WorkspaceLeaf } from "obsidian";
@@ -11,18 +10,9 @@ import {
   type Project,
 } from "./model";
 import { Store } from "./store";
-import {
-  btn,
-  open,
-  dialog,
-  submit,
-  closing,
-  select,
-  taskDialog,
-  route,
-} from "./forms";
+import { btn, open, closing, select, taskDialog, route } from "./forms";
 import { drag, drop, type Drag } from "./drag";
-export const names = ["Inbox", "Matrix", "Kanban", "Closed"];
+export const names = ["Structured Inbox", "Matrix", "Kanban", "Closed"];
 export const types = [
   "emos-inbox",
   "emos-matrix",
@@ -30,16 +20,6 @@ export const types = [
   "emos-closed",
 ];
 export class Board extends ItemView {
-  private composer?: Composer;
-  private focusPending = false;
-  private edits = new Map<string, { entry: Entry; text: string }>();
-  focusLog() {
-    if (!this.composer) {
-      this.focusPending = true;
-      return;
-    }
-    this.composer.focus();
-  }
   filter = "";
   skip = 0;
   private rows = new WeakMap<Project, HTMLElement>();
@@ -48,7 +28,7 @@ export class Board extends ItemView {
     leaf: WorkspaceLeaf,
     public s: Store,
     public mode: number,
-    public go: (n: number, id?: string, focus?: boolean) => void,
+    public go: (n: number, id?: string) => void,
   ) {
     super(leaf);
   }
@@ -78,7 +58,7 @@ export class Board extends ItemView {
   draw = () => {
     const el = this.contentEl,
       s = this.s;
-    const typing = this.composer?.active;
+
     const old = el.querySelector(".emos-scroll");
     const focus = el.ownerDocument.activeElement;
     const focusedCard =
@@ -100,6 +80,7 @@ export class Board extends ItemView {
     el.empty();
     el.addClass("emos-root");
     const bar = el.createDiv("emos-bar");
+    btn(bar, "Inbox", () => s.openNote(), "emos-notebook");
     names.forEach((n, i) =>
       btn(
         bar,
@@ -108,13 +89,12 @@ export class Board extends ItemView {
         i === this.mode ? "mod-cta" : "",
       ),
     );
-    if (this.mode !== 0)
-      btn(
-        bar,
-        "+ Quick capture",
-        () => this.go(0, undefined, true),
-        "emos-capture",
-      );
+    btn(
+      bar,
+      "+ Quick capture",
+      () => s.openNote(undefined, true),
+      "emos-capture",
+    );
     const search = bar.createEl("input", {
       placeholder: "Search…",
       type: "search",
@@ -154,16 +134,12 @@ export class Board extends ItemView {
     else if (!this.mode)
       this.showInbox(
         area,
-        s.items.filter((e) => match(e.text)),
+        s.items.filter((e) => match((e.section ?? "") + " " + e.text)),
       );
     else if (this.mode === 1) this.matrix(area, list);
     else this.kanban(area, list);
     area.scrollTop = top;
     area.scrollLeft = left;
-    if (this.composer && this.focusPending) {
-      this.focusPending = false;
-      this.focusLog();
-    } else if (typing) this.composer?.focus(false);
     if (position >= 0) {
       const key = focusId ? "id" : entryId ? "entry" : "task";
       const card = area.querySelector<HTMLElement>(
@@ -177,31 +153,8 @@ export class Board extends ItemView {
   showInbox(area: HTMLElement, entries: Entry[]) {
     const s = this.s,
       box = area.createDiv("emos-inbox");
-    box.createEl("h2", { text: names[0] + " Brain Dump" });
-    if (!this.composer)
-      this.composer = new Composer(s, box, () => {
-        this.skip = 0;
-        this.filter = "";
-        this.draw();
-      });
-    else this.composer.mount(box);
-    if (s.rest)
-      btn(
-        box,
-        "Import unrecognized text",
-        () => {
-          const m = dialog(s.app, "Select text to import");
-          const a = m.contentEl.createEl("textarea");
-          a.value = s.rest;
-          a.readOnly = true;
-          btn(m.contentEl, "Open Inbox", () => open(s, s.c.inbox));
-          submit(m, s, "Import selection", () =>
-            s.importText(a.value.slice(a.selectionStart, a.selectionEnd)),
-          );
-        },
-        "emos-warn",
-      );
-    if (!entries.length && !s.rest)
+    box.createEl("h2", { text: names[0] });
+    if (!entries.length)
       box.createDiv({
         cls: "emos-empty",
         text: this.filter ? "No matching entries." : "Your inbox is clear.",
@@ -215,67 +168,20 @@ export class Board extends ItemView {
       const action =
         next?.querySelector("button") ??
         this.contentEl.querySelector<HTMLElement>(".emos-capture");
-      if (action) action.focus();
-      else this.focusLog();
+      action?.focus();
     };
+    let section = "";
     const offset = this.skip % Math.max(1, entries.length);
     for (const [i, e] of [
       ...entries.slice(offset),
       ...entries.slice(0, offset),
     ].entries()) {
+      if (section !== e.section) {
+        section = e.section ?? "";
+        if (section) box.createEl("h3", { text: section, cls: "emos-section" });
+      }
       const card = box.createDiv("emos-card");
       card.dataset.emosEntry = e.id;
-      const edit = this.edits.get(e.id);
-      if (edit) {
-        const field = card.createEl("textarea", {
-          cls: "emos-log-input",
-          attr: {
-            "aria-label": "Edit entry",
-            rows: String(
-              Math.min(12, Math.max(3, edit.text.split("\n").length)),
-            ),
-          },
-        });
-        field.value = edit.text;
-        field.oninput = () => {
-          edit.text = field.value;
-        };
-        const buttons = card.createDiv("emos-bar");
-        const save = btn(
-          buttons,
-          "Save changes",
-          () => {
-            if (save.disabled) return;
-            save.disabled = true;
-            field.readOnly = true;
-            s.action(async () => {
-              try {
-                await s.edit(edit.entry, edit.text);
-                this.edits.delete(e.id);
-                this.draw();
-                focusNext(i);
-              } finally {
-                save.disabled = false;
-                field.readOnly = false;
-              }
-            });
-          },
-          "mod-cta",
-        );
-        const cancel = btn(buttons, "Cancel", () => {
-          this.edits.delete(e.id);
-          this.draw();
-          focusNext(i);
-        });
-        field.onkeydown = (ev) => {
-          if (ev.key === "Escape") cancel.click();
-          if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
-            ev.preventDefault();
-            save.click();
-          }
-        };
-        continue;
-      }
       const log = outline(e.text);
       drag(card, s, { e });
       card.createEl("small", {
@@ -330,15 +236,7 @@ export class Board extends ItemView {
         btn(bar, "Add to project", () =>
           route(s, e, "add", -1, () => focusNext(i)),
         );
-      btn(bar, "Edit", () => {
-        this.edits.set(e.id, { entry: e, text: e.text });
-        this.draw();
-        const field = this.contentEl.querySelector<HTMLTextAreaElement>(
-          '[data-emos-entry="' + e.id + '"] textarea',
-        );
-        field?.focus();
-        field?.setSelectionRange(e.text.length, e.text.length);
-      });
+      btn(bar, "Edit", () => s.openNote(e));
       btn(bar, "Skip", () => {
         this.skip = entries.indexOf(e) + 1;
         this.draw();

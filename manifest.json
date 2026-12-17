@@ -1,7 +1,7 @@
 {
   "id": "emos",
   "name": "EMOS",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minAppVersion": "1.12.3",
   "description": "Capture ideas, prioritize projects in an Eisenhower matrix and manage tasks on a Kanban board.",
   "author": "EMOS",
