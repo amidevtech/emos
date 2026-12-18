@@ -33,6 +33,7 @@ import {
   uid,
   week,
   weekly,
+  weeklyBullet,
   type Project,
   type Entry,
   type Task,
@@ -602,10 +603,13 @@ export class Store extends Repository {
         title: this.relocate(t.title, destination),
       }));
     let path: string, before: string | null, after: string;
+    let weeklyItem: string | undefined;
     if (kind === "week") {
       path = this.c.weeks + "/" + week(e.at) + ".md";
       before = await this.read(path);
-      after = weekly(before ?? "", { ...e, text: this.relocate(e.text, path) });
+      const text = this.relocate(e.text, path);
+      weeklyItem = weeklyBullet(text);
+      after = weekly(before ?? "", { ...e, text });
     } else if (target) {
       check(!target.closed);
       path = target.path;
@@ -656,12 +660,21 @@ export class Store extends Repository {
       );
     }
     if (kind !== "week") this.decode(path, after);
-    await this.start({ source: e, writes: [{ path, before, after }] });
+    await this.start({
+      source: e,
+      weeklyItem,
+      writes: [{ path, before, after }],
+    });
     if (typeof createFragment === "undefined") return;
     const link = createFragment();
     link.createEl("a", { text: "Open " + path }).onclick = () => {
       void this.app.workspace.openLinkText(
-        path + (kind === "week" || target ? "#^emos-" + e.id : ""),
+        path +
+          (kind === "week"
+            ? "#" + e.at.slice(0, 10)
+            : target
+              ? "#^emos-" + e.id
+              : ""),
         this.c.inbox,
         "tab",
       );

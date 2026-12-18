@@ -1,5 +1,5 @@
 import { openInbox, registerInbox, syncInbox } from "./native-inbox";
-import { Plugin, Notice, type View, type MarkdownView } from "obsidian";
+import { Plugin, Notice, type View, MarkdownView } from "obsidian";
 import { Store, defaults, type Data } from "./store";
 import { Board, names, types, navigation } from "./ui";
 import { closing, dialog, btn } from "./forms";
@@ -73,7 +73,6 @@ export default class Emos extends Plugin {
         });
       else void this.show(n, id);
     };
-    registerInbox(this, s, () => go(0));
     // Keep the native editor intact. Only the toolbar changes on index updates.
     const bars = new Map<MarkdownView, HTMLElement>();
     const refreshBars = () => {
@@ -106,9 +105,20 @@ export default class Emos extends Plugin {
         );
       }
     };
-    const inbox = (target: View, quick: boolean) => {
+    const inbox = (target: View | null, quick: boolean) => {
       s.action(async () => {
-        const view = await openInbox(s, undefined, quick, target);
+        const workspace = this.app.workspace;
+        const active = workspace.getActiveViewOfType(MarkdownView);
+        const destination =
+          target ??
+          workspace.getActiveViewOfType(Board) ??
+          (active && bars.has(active) ? active : bars.keys().next().value);
+        const view = await openInbox(
+          s,
+          undefined,
+          quick,
+          destination ?? "new-tab",
+        );
         if (!s.alive || view.leaf.view !== view) return;
         if (!bars.has(view)) {
           const bar = view.containerEl.createDiv("emos-bar emos-editor-nav");
@@ -118,6 +128,12 @@ export default class Emos extends Plugin {
         refreshBars();
       });
     };
+    registerInbox(
+      this,
+      s,
+      () => go(0),
+      (quick) => inbox(null, quick),
+    );
     s.listeners.add(refreshBars);
     this.registerEvent(this.app.workspace.on("file-open", refreshBars));
     this.registerEvent(this.app.workspace.on("layout-change", refreshBars));

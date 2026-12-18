@@ -324,46 +324,86 @@ export function fields(raw: string, changes: Record<string, string | null>) {
     }
   });
 }
-export function weekly(raw: string, e: Entry) {
-  const a = "<!-- emos:weekly -->",
-    b = "<!-- emos:weekly-end -->";
-  return linesOf(raw || "# " + week(e.at) + "\n", (lines) => {
-    const v = visible(lines),
-      i = v.indexOf(a),
-      j = v.indexOf(b);
-    const chunk = [
-      "**" +
-        e.at.slice(0, 10) +
-        " · " +
-        e.at.slice(11, 16) +
-        "** ^emos-" +
-        e.id,
-      "",
-      ...e.text.split(/\r?\n/),
-      "",
-    ];
+const weeklyHeading = "## Inbox Brain Dump";
+const dayHeading = /^### (\d{4}-\d\d-\d\d)\s*$/;
+
+export function weeklyBullet(text: string) {
+  const lines = text
+    .replace(/^(?:[ \t]*\r?\n)+|(?:\r?\n[ \t]*)+$/g, "")
+    .split(/\r?\n/);
+  check(lines[0]?.trim(), "Empty weekly entry");
+  if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(lines[0]!)) return lines.join("\n");
+  return lines
+    .map((line, i) => (i === 0 ? "- " + line : line ? "  " + line : ""))
+    .join("\n");
+}
+
+function insertDay(lines: string[], date: string, bullet: string) {
+  const view = visible(lines);
+  let section = view.indexOf(weeklyHeading);
+  if (section < 0) {
+    while (lines.length && !lines[lines.length - 1]?.trim()) lines.pop();
+    if (lines.length) lines.push("");
+    section = lines.length;
+    lines.push(weeklyHeading, "");
+  }
+  let at = section + 1;
+  let found = false;
+  for (; at < lines.length; at++) {
+    const line = view[at] ?? "";
+    if (/^#{1,2}\s/.test(line)) break;
+    if (!/^###\s/.test(line)) continue;
+    const day = dayHeading.exec(line)?.[1];
+    if (found || (day && day > date)) break;
+    found = day === date;
+  }
+  while (at > section + 1 && !lines[at - 1]!.trim()) at--;
+  const block = found ? [] : ["", "### " + date, ""];
+  block.push(...bullet.split("\n"));
+  if (at === lines.length || lines[at]!.trim()) block.push("");
+  lines.splice(at, 0, ...block);
+}
+
+export function migrateWeekly(raw: string) {
+  return linesOf(raw, (lines) => {
+    const view = visible(lines);
+    const start = "<!-- emos:weekly -->",
+      end = "<!-- emos:weekly-end -->";
+    const first = view.indexOf(start),
+      last = view.indexOf(end);
+    if (first < 0 && last < 0) return;
     check(
-      !e.text.includes("<!-- emos:weekly") && !raw.includes("^emos-" + e.id),
-      "Weekly entry conflict",
+      first >= 0 &&
+        last > first &&
+        view.lastIndexOf(start) === first &&
+        view.lastIndexOf(end) === last,
+      "Invalid weekly note section",
     );
-    if (i < 0 && j < 0)
-      lines.push(
-        "",
-        ...(v.filter((x) => x.startsWith("## ")).pop() === "## Inbox Brain Dump"
-          ? []
-          : ["## Inbox Brain Dump", ""]),
-        a,
-        ...chunk,
-        b,
-        "",
-      );
-    else {
-      check(
-        i >= 0 && j > i && v.lastIndexOf(a) === i && v.lastIndexOf(b) === j,
-        "Invalid weekly note section",
-      );
-      lines.splice(j, 0, ...chunk);
+    const entries: { date: string; body: string[] }[] = [];
+    for (let i = first + 1; i < last; i++) {
+      const match =
+        /^\*\*(\d{4}-\d\d-\d\d) · \d\d:\d\d\*\* \^emos-[\w-]+\s*$/.exec(
+          view[i]!,
+        );
+      if (match) entries.push({ date: match[1]!, body: [] });
+      else if (entries.length)
+        entries[entries.length - 1]!.body.push(lines[i]!);
+      else check(!lines[i]!.trim(), "Unexpected weekly note content");
     }
+    const removeGap = lines[first - 1] === "" && lines[last + 1] === "";
+    lines.splice(first, last - first + 1 + Number(removeGap));
+    for (const entry of entries)
+      insertDay(lines, entry.date, weeklyBullet(entry.body.join("\n")));
+  });
+}
+
+export function weekly(raw: string, e: Entry) {
+  check(
+    !e.text.includes("<!-- emos:weekly") && !raw.includes("^emos-" + e.id),
+    "Weekly entry conflict",
+  );
+  return linesOf(migrateWeekly(raw || "# " + week(e.at) + "\n"), (lines) => {
+    insertDay(lines, e.at.slice(0, 10), weeklyBullet(e.text));
   });
 }
 export const order = (a: Project, b: Project) =>

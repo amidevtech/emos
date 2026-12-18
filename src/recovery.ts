@@ -3,6 +3,7 @@ import { check, inbox, type Entry } from "./model";
 import type { Store, Write } from "./store";
 
 export type Journal = {
+  weeklyItem?: string;
   sourceHash?: string;
   cleanHash?: string;
   inboxPath?: string;
@@ -122,6 +123,29 @@ export async function finishTransfer(s: Store, j: Journal) {
     });
   }
 }
+// New weekly notes have no block IDs. Compare the saved item under its capture date.
+export function containsTransfer(j: Journal, raw: string) {
+  if (!j.source) return false;
+  if (!j.weeklyItem) return raw.includes("^emos-" + j.source.id);
+  const heading = "### " + j.source.at.slice(0, 10);
+  const item = j.weeklyItem.split("\n");
+  function count(text: string) {
+    const lines = text.split(/\r?\n/);
+    const start = lines.indexOf(heading);
+    if (start < 0) return 0;
+    let matches = 0;
+    for (
+      let i = start + 1;
+      i < lines.length && !/^#{1,3}\s/.test(lines[i]!);
+      i++
+    ) {
+      if (item.every((line, n) => line === lines[i + n])) matches++;
+    }
+    return matches;
+  }
+  const expected = count(j.writes[0]!.after);
+  return expected > 0 && count(raw) === expected;
+}
 export async function resolveDestination(
   s: Store,
   w: Write,
@@ -142,11 +166,14 @@ export async function resolveDestination(
     );
     if (existing[0]) w.path = existing[0].path;
   } else if (retry) {
+    const pending = s.data.pending;
+    check(pending, "No transfer to resume");
+    if (pending.weeklyItem && (await s.read(w.path)) !== null) return;
     const matches: string[] = [];
     const folder = s.vault.getFolderByPath?.(s.c.weeks);
     for (const file of folder?.children ?? []) {
       if (!file.path.endsWith(".md")) continue;
-      if ((await s.read(file.path))?.includes("^emos-" + e.id))
+      if (containsTransfer(pending, (await s.read(file.path)) ?? ""))
         matches.push(file.path);
     }
     check(matches.length <= 1, conflict);
@@ -189,8 +216,10 @@ export async function confirmExisting(s: Store, current: string) {
     );
   } else
     check(
-      current.split("^emos-" + e.id).length === 2,
-      "Missing or duplicate entry ID",
+      j.weeklyItem
+        ? containsTransfer(j, current)
+        : current.split("^emos-" + e.id).length === 2,
+      "Missing or duplicate weekly entry",
     );
   await finishTransfer(s, j);
   await s.clear();

@@ -7,7 +7,7 @@ A local desktop plugin for Obsidian. Capture ideas, prioritize projects and mana
 Install `manifest.json`, `main.js` and `styles.css` in `.obsidian/plugins/emos/`. Enable EMOS under **Settings → Community plugins**. After replacing the files, toggle EMOS off and on to load the new version.
 
 - Select **Inbox** on an EMOS board to edit the same note in the current tab with the EMOS navigation bar above the native editor. **+ Quick capture** jumps to the end. Use the bar to return to a board.
-- **Open inbox** opens the Inbox note in Obsidian’s Markdown editor. **Quick capture** moves the cursor to the end of the note. Both are available in the command palette and can be assigned a hotkey.
+- **Open inbox** and **Quick capture** open the native editor with EMOS navigation. **Quick capture** moves the cursor to the end of the note. Both are available in the command palette and can be assigned a hotkey.
 - Choose the **Open Structured Inbox** icon in the note header, use the dashboard ribbon icon or run **Open Structured Inbox**. This opens a separate tab with actions for each entry.
 - In **Matrix**, drag a project by its grip to change its position or move it to another quadrant. Clear search to enable dragging. Select its title to find the corresponding Kanban row. Double-click the card or press Shift+Enter on its title to toggle notes in the right sidebar. Double-click another card to switch projects.
 - In **Kanban**, select a project title to open its details. Move tasks horizontally within that project or select a task to change its status. New tasks start in TODO. In **Settings → EMOS → Kanban columns**, add, rename, reorder or remove the columns between TODO and Done, then select **Save**. Removing a column displays its open tasks in TODO without rewriting their Markdown tags. Completed tasks stay in Done and return to TODO if their previous column was removed. The project keeps its rank and color when tasks move.
@@ -34,7 +34,7 @@ This example produces three cards. Headings from `#` through `######` separate s
 
 - **Send to matrix** on the first card previews a project with two tasks and a note. Review the title, quadrant and task list. Completed checkboxes retain their status.
 - **Add to project** sends the entry to an existing active project.
-- **Send to weekly note** moves the whole outline to the ISO week of capture. EMOS removes the selected block from Inbox only after verifying the destination. Section headings remain in place.
+- **Send to weekly note** moves the whole outline to the ISO week of capture. Entries appear as bullets under one date heading per day. EMOS removes the selected block from Inbox only after verifying the destination. Section headings remain in place.
 - **Edit** opens the note at that entry. **Skip** advances to the next card without changing the note.
 
 For plain Markdown, EMOS records the local time when it first sees a saved entry. The local index in `data.json` stores fingerprints, line numbers, timestamps and IDs. Moving an unchanged entry or editing it in place usually preserves its date. Simultaneous moves and edits, identical entries, or deleting this index can affect date matching. If EMOS is disabled while writing, new entries receive the date of the next scan.

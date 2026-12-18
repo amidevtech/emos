@@ -34,7 +34,7 @@ export async function openInbox(
   s: Store,
   entry?: Entry,
   quick = false,
-  target?: View,
+  target?: View | "new-tab",
 ) {
   const w = s.app.workspace;
   if (!s.file(s.c.inbox)) {
@@ -51,8 +51,12 @@ export async function openInbox(
   }
   const current = entry ? s.items.find((x) => x.id === entry.id) : undefined;
   check(!entry || current, "Entry changed. Reopen Structured Inbox.");
-  const leaf = target?.leaf ?? views(s)[0]?.leaf ?? w.getLeaf("tab");
-  if (target)
+  // A new EMOS tab must not take over a standalone Inbox editor.
+  const leaf =
+    target === "new-tab"
+      ? w.getLeaf("tab")
+      : (target?.leaf ?? views(s)[0]?.leaf ?? w.getLeaf("tab"));
+  if (target && target !== "new-tab")
     check(
       leaf.view === target &&
         (!(target instanceof MarkdownView) || target.file?.path === s.c.inbox),
@@ -72,13 +76,22 @@ export async function openInbox(
   );
   const editor = view.editor;
   if (current?.line !== undefined || quick) {
-    const line =
+    let line =
       current?.line !== undefined
         ? current.line + (current.raw.startsWith("<!-- emos:entry ") ? 1 : 0)
         : editor.lastLine();
+    if (quick && current?.line === undefined) {
+      // Reuse the first blank line after the last entry, even in an empty Inbox.
+      while (
+        line > 0 &&
+        !editor.getLine(line).trim() &&
+        !editor.getLine(line - 1).trim()
+      )
+        line--;
+    }
     const pos = { line, ch: editor.getLine(line).length };
     editor.setCursor(pos);
-    editor.scrollIntoView({ from: pos, to: pos }, true);
+    editor.scrollIntoView({ from: pos, to: pos }, !quick);
   }
   editor.focus();
   return view;
@@ -87,6 +100,7 @@ export function registerInbox(
   plugin: Plugin,
   s: Store,
   structured: () => void,
+  openBoardInbox: (quick: boolean) => void,
 ) {
   s.openNote = (entry, quick) =>
     s.action(async () => {
@@ -95,12 +109,12 @@ export function registerInbox(
   plugin.addCommand({
     id: "open-inbox",
     name: "Open inbox",
-    callback: () => s.openNote(),
+    callback: () => openBoardInbox(false),
   });
   plugin.addCommand({
     id: "capture",
     name: "Quick capture",
-    callback: () => s.openNote(undefined, true),
+    callback: () => openBoardInbox(true),
   });
   plugin.addRibbonIcon("notebook-pen", "Open inbox", () => s.openNote());
   const draftKey = "emos.rapid-log.draft";

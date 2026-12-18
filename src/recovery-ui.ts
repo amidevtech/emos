@@ -1,5 +1,10 @@
 import { ask, btn, dialog, open } from "./forms";
-import { delta, confirmExisting, removeMarker } from "./recovery";
+import {
+  containsTransfer,
+  delta,
+  confirmExisting,
+  removeMarker,
+} from "./recovery";
 import type { Store } from "./store";
 
 export function comparison(el: HTMLElement, current: string, expected: string) {
@@ -55,7 +60,7 @@ export function recoveryBanner(s: Store, area: HTMLElement) {
         const current = await s.read(w.path);
         btn(el, w.path, () => open(s, w.path));
         comparison(el, current ?? "", w.after);
-        if (pending.source && current?.includes(pending.source.id)) {
+        if (current && containsTransfer(pending, current)) {
           btn(el, "Accept existing result", () =>
             s.action(async () => {
               if (

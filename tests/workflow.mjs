@@ -133,22 +133,22 @@ test("weekly transfer retry after failed source cleanup", async () => {
   files.set(path, "---\nkey: x\n---\nOpis\n");
   const process = s.vault.process;
   s.vault.process = (f, fn) => {
-    if (f.path === defaults.inbox && files.get(path).includes(e.id))
+    if (f.path === defaults.inbox && files.get(path).includes("- Notatka"))
       throw Error("offline");
     process(f, fn);
   };
   await assert.rejects(s.route(e, "week", "", 0, []));
   assert(s.data.pending);
-  assert(files.get(path).includes(e.id));
+  assert(files.get(path).includes("- Notatka"));
   assert.equal(files.get(defaults.inbox).includes("<!-- emos:"), false);
   assert(s.data.pending.sourceHash);
   assert.equal(s.items.length, 1);
   s.vault.process = process;
   await s.resume();
   assert.equal(s.items.length, 0);
-  assert.equal(files.get(path).split(e.id).length, 2);
+  assert.equal(files.get(path).split("- Notatka").length, 2);
   assert(files.get(path).startsWith("---\nkey: x\n---\nOpis"));
-  assert.throws(() => weekly(files.get(path), e));
+  assert(!files.get(path).includes("emos"));
 });
 test("new single task and append from Inbox", async () => {
   const { s } = setup();
@@ -743,7 +743,13 @@ test("Edit and Quick capture reuse the native Markdown editor, including unsaved
   await M.openInbox(s, undefined, true);
   assert.equal(revealed, 2);
   assert.deepEqual(cursor, { line: 5, ch: 0 });
+  content += "\n".repeat(9);
+  await M.openInbox(s, undefined, true);
+  assert.deepEqual(cursor, { line: 5, ch: 0 });
   assert.equal(files.get(path), content);
+  content = "\n\n\n";
+  await M.openInbox(s, undefined, true);
+  assert.deepEqual(cursor, { line: 0, ch: 0 });
 });
 test("unconvertible legacy content still opens for manual review without rewriting the note", async () => {
   const { s, files } = setup();
@@ -901,5 +907,34 @@ test("EMOS Inbox edits in the board tab even with a separate unsaved Inbox", asy
   assert.equal(await M.openInbox(s, undefined, false, board), leaf.view);
   assert.ok(focused);
   assert.equal(other.view, ordinary);
+  const fresh = {
+    view: {},
+    setViewState: async ({ state }) => {
+      assert.equal(state.file, path);
+      fresh.view = Object.assign(new M.MarkdownView(), {
+        file: { path },
+        editor: { focus() {} },
+      });
+    },
+  };
+  s.app.workspace.getLeaf = (type) => {
+    assert.equal(type, "tab");
+    return fresh;
+  };
+  s.app.workspace.revealLeaf = async (active) => assert.equal(active, fresh);
+  assert.equal(await M.openInbox(s, undefined, false, "new-tab"), fresh.view);
+  assert.equal(other.view, ordinary);
   await assert.rejects(M.openInbox(s, undefined, false, board), /tab changed/);
+});
+
+test("weekly groups old and new notes by day, including late arrivals", () => {
+  const old =
+    "# 2026-W51\n\n## Inbox Brain Dump\n\n<!-- emos:weekly -->\n**2026-12-17 · 14:28** ^emos-a\n\nPlain\n\n**2026-12-17 · 15:06** ^emos-b\n\n- Project\n  - Nested\n\n<!-- emos:weekly-end -->\n\n## Other\nKeep me\n";
+  const add = (raw, day, text) =>
+    weekly(raw, { id: "x", at: "2026-12-" + day + "T11:00:00Z", text });
+  const result = add(add(add(old, 18, "Next"), 17, "Late"), 18, "- Next 2");
+  assert.equal(
+    result,
+    "# 2026-W51\n\n## Inbox Brain Dump\n\n### 2026-12-17\n\n- Plain\n- Project\n  - Nested\n- Late\n\n### 2026-12-18\n\n- Next\n- Next 2\n\n## Other\nKeep me\n",
+  );
 });
