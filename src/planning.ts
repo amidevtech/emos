@@ -145,6 +145,7 @@ export type Plan = {
   changes: { item: Item; to: string; at: string }[];
   baseline?: Item[];
   closed?: string;
+  report?: ReturnType<typeof import("./review").report>;
 };
 export type Result = {
   id: string;

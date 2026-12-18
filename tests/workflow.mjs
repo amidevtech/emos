@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export { MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/planning';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -1073,4 +1073,13 @@ const next=s.active[0],t=next.tasks[0],d={booking:M.today(),start:"11:00",end:"1
 for(const v of [{end:"09:00"},{url:"javascript:alert(1)"},{booking:"2027-02-29"}])await assert.rejects(s.plan.setDetail(next,t,{...d,...v}))
 await s.plan.setDetail(next,t,d)
 assert.equal(s.plan.booking(next,t),M.today())
+})
+test("closed review preserves completion after reopen",async()=>{
+const {s}=setup(),p=await add(s),t=p.tasks[0],day=M.monday(M.today()),w=week(day)
+await s.task(p,t.title,t,5)
+const report=M.report(s.plan,day)
+await s.plan.save({...s.plan.get(w),closed:M.stamp(),report})
+await s.task(s.active[0],t.title,s.active[0].tasks[0],0)
+assert.equal(M.scores(s.plan,day)[0].total,1)
+await assert.rejects(s.plan.save(s.plan.get(w)))
 })

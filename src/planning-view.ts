@@ -1,3 +1,4 @@
+import { review } from "./review";
 import { field } from "./areas";
 import type { Store } from "./store";
 import { ask, btn, dialog, submit, taskDialog } from "./forms";
@@ -212,7 +213,7 @@ export function planningView(
     v.join(" ").toLowerCase().includes(filter.toLowerCase());
   const el = root.createDiv("emos-plan"),
     bar = el.createDiv("emos-tools");
-  for (const mode of ["Week", "Today"])
+  for (const mode of ["Week", "Today", "Review"])
     btn(
       bar,
       mode,
@@ -230,6 +231,20 @@ export function planningView(
         draw();
       });
   btn(bar, "Matrix ↗", () => go(1));
+  const reviewing = state.mode === "Review";
+  if (reviewing || plan.closed) {
+    review(el, s, daily ? monday(today()) : state.day, plan);
+    if (plan.closed) return;
+  }
+  const indexed = new Map(s.projects.map((p) => [p.id, p]));
+  for (const item of plan.items) {
+    const p = indexed.get(item.projectId);
+    if (!p?.tasks.some((t) => t.id === item.taskId))
+      btn(el, "Check missing reference · " + item.taskId, () => {
+        if (p) s.inspect(p);
+        else go(1);
+      });
+  }
   const tasks = projects.flatMap((p) =>
     p.tasks
       .filter((t) => !t.done)
@@ -461,6 +476,8 @@ export function planningView(
     const i = byTask.get(x.t.id);
     if (i && (i.w < w || (i.day && i.day < (daily ? today() : state.day))))
       return "Overdue";
+    if (reviewing)
+      return x.item ? "This week" : api.waiting(x.t) ? "Waiting" : "";
     if (!daily) return x.item ? "This week" : "Backlog";
     const booking = api.booking(x.p, x.t);
     if (booking && booking < today()) return "Overdue";
@@ -471,7 +488,9 @@ export function planningView(
   }
   for (const planned of daily
     ? ["Overdue", "Today", "Suggested Big Rocks", "This week"]
-    : ["Overdue", "This week", "Backlog"]) {
+    : reviewing
+      ? ["This week", "Waiting"]
+      : ["Overdue", "This week", "Backlog"]) {
     const list = tasks.filter(
       (x) =>
         section(x) === planned &&
@@ -505,6 +524,18 @@ export function planningView(
         ArrowDown: () => moveFocus(body, "[data-emos-task]", 1),
         ArrowUp: () => moveFocus(body, "[data-emos-task]", -1),
       });
+      if (reviewing && items.has(t.id)) {
+        const i = items.get(t.id)!;
+        btn(card, "Next week", () =>
+          s.action(async () => {
+            const bigRock = i.bigRock && (await ask(s.app, "Keep Big Rock?"));
+            await api.choose(p, t, week(shift(state.day, 7)), {
+              day: "",
+              bigRock,
+            });
+          }),
+        );
+      }
       planControls(card, s, p, t, w);
     }
   }

@@ -201,6 +201,11 @@ export default class Emos extends Plugin {
         callback: () => go(i),
       });
     });
+    this.addCommand({
+      id: "open-weekly-review",
+      name: "Open weekly review",
+      callback: () => void this.show(4, undefined, "Review"),
+    });
     let date = today();
     const tick = () => {
       if (date !== today()) {
