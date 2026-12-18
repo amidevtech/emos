@@ -4,6 +4,7 @@ import {
   stamp,
   uid,
   week,
+  visible,
   fields,
   type Project,
   type Task,
@@ -776,8 +777,79 @@ export class Planning {
       )
     );
   }
+  areaProjectWrites(changes: { project: Project; area: string }[]): Write[] {
+    const affected = new Set(
+      changes.flatMap((c) => [c.project.area || "", c.area]).filter(Boolean),
+    );
+    const projects = new Map(
+      this.s.projects.map((p) => [
+        p.id,
+        { path: p.path, title: p.title, area: p.area || "" },
+      ]),
+    );
+    for (const { project, area } of changes)
+      projects.set(project.id, {
+        path: project.path,
+        title: project.title,
+        area,
+      });
+    const writes: Write[] = [];
+    for (const id of affected) {
+      const path = this.notePath(id);
+      check(path, "Area note missing: " + id);
+      const before = this.raw.get(path);
+      check(
+        before !== undefined && !this.s.errors.has(path),
+        "Area note needs review: " + path,
+      );
+      const nl = before.includes("\r\n") ? "\r\n" : "\n";
+      const lines = before.split(/\r?\n/),
+        start = "<!-- emos:projects -->",
+        end = "<!-- emos:projects-end -->";
+      const open = lines.indexOf(start),
+        close = lines.indexOf(end);
+      check(
+        (open < 0 && close < 0) ||
+          (open >= 0 &&
+            close > open &&
+            open === lines.lastIndexOf(start) &&
+            close === lines.lastIndexOf(end)),
+        "Check project list markers in " + path,
+      );
+      const links = [...projects.values()]
+        .filter((p) => p.area === id)
+        .map(
+          (p) =>
+            "- [[" +
+            p.path.slice(0, -3) +
+            "|" +
+            p.title.replace(/[\]|\n]/g, " ") +
+            "]]",
+        );
+      if (open >= 0) lines.splice(open, close - open + 1, start, ...links, end);
+      else {
+        const headings = visible(lines).flatMap((line, i) =>
+          /^## Projects\s*$/.test(line) ? [i] : [],
+        );
+        check(headings.length <= 1, "Multiple Projects sections in " + path);
+        if (headings.length) {
+          let pos = headings[0]! + 1;
+          while (pos < lines.length && !/^#{1,2}\s/.test(visible(lines)[pos]!))
+            pos++;
+          while (pos > headings[0]! + 1 && !lines[pos - 1]!.trim()) pos--;
+          lines.splice(pos, 0, "", start, ...links, end, "");
+        } else {
+          while (lines.length && !lines.at(-1)?.trim()) lines.pop();
+          lines.push("", "## Projects", "", start, ...links, end, "");
+        }
+      }
+      const after = lines.join(nl);
+      if (after !== before) writes.push({ path, before, after });
+    }
+    return writes;
+  }
   async assign(list: Project[], id: string) {
-    const writes = list
+    const writes: Write[] = list
       .filter((p) => p.area !== id)
       .map((p) => {
         this.s.guard(p);
@@ -788,6 +860,13 @@ export class Planning {
         };
       });
     if (!writes.length) return;
+    writes.push(
+      ...this.areaProjectWrites(
+        list
+          .filter((p) => p.area !== id)
+          .map((project) => ({ project, area: id })),
+      ),
+    );
     if (writes.length > 1) {
       const path = "EMOS/Backups/" + uid() + "/areas.json",
         data = JSON.stringify(writes);

@@ -1196,3 +1196,32 @@ const p=await add(s)
 await s.plan.assign([p],a.id)
 assert.match(files.get(p.path),/\[\[EMOS\/Areas\/Security\]\]/)
 })
+test("project assignment synchronizes area notes and recovers interrupted writes",async()=>{
+const {s,files}=setup(),a=M.area("FCM"),b=M.area("Security")
+await s.plan.saveAreas([a,b])
+const p=await add(s,"Portal")
+const areaA="EMOS/Areas/FCM.md",areaB="EMOS/Areas/Security.md"
+const original=files.get(areaA)+"\n## Notes\nKeep this text\n"
+files.set(areaA,original);await s.refresh(areaA)
+await s.plan.assign([p],a.id)
+assert.match(files.get(areaA),/## Projects[\s\S]*\[\[EMOS\/Projects\/Portal\|Portal\]\]/)
+assert.match(files.get(areaA),/Keep this text/)
+const current=s.active[0],process=s.vault.process
+s.vault.process=(f,fn)=>{if(f.path===areaB)throw Error("disk");return process(f,fn)}
+await assert.rejects(s.plan.assign([current],b.id))
+assert.ok(s.data.pending)
+s.vault.process=process
+await s.resume();await s.resume()
+assert.doesNotMatch(files.get(areaA),/\[\[EMOS\/Projects\/Portal\|Portal\]\]/)
+assert.match(files.get(areaB),/\[\[EMOS\/Projects\/Portal\|Portal\]\]/)
+await s.plan.assign([s.active[0]],"")
+assert.doesNotMatch(files.get(areaB),/\[\[EMOS\/Projects\/Portal\|Portal\]\]/)
+})
+test("creating a project from inbox adds it to its area",async()=>{
+const {s,files}=setup(),a=M.area("FCM");await s.plan.saveAreas([a])
+await s.capture("New project")
+const e=s.items[0]
+await s.route(e,"single","New project",0,[],undefined,a.id)
+assert.match(files.get("EMOS/Areas/FCM.md"),/\[\[EMOS\/Projects\/New project\|New project\]\]/)
+assert.equal(s.items.length,0)
+})

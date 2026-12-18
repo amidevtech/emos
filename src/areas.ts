@@ -169,7 +169,11 @@ export function areaSettings(parent: HTMLElement, s: Store) {
       const raw = await s.read(s.data.areaBackup ?? "");
       check(raw, "No backup");
       const writes = (JSON.parse(raw) as Write[])
-        .filter((w) => w.before && s.files.get(w.path)?.raw === w.after)
+        .filter(
+          (w) =>
+            w.before &&
+            (s.files.get(w.path)?.raw ?? s.plan.raw.get(w.path)) === w.after,
+        )
         .map((w) => ({ path: w.path, before: w.after, after: w.before! }));
       check(writes.length, "No unchanged projects");
       if (

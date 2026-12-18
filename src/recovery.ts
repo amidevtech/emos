@@ -201,10 +201,11 @@ export async function resumeJournal(s: Store, retry = true) {
     check(
       w.path.startsWith(s.c.projects + "/") ||
         w.path.startsWith(s.c.weeks + "/") ||
-        (!j.source && !!j.operation && s.plan.matches(w.path)),
+        (!!j.operation && s.plan.matches(w.path)),
       "Invalid destination",
     );
-    if (j.source) await resolveDestination(s, w, j.source, retry);
+    if (j.source && w === j.writes[0])
+      await resolveDestination(s, w, j.source, retry);
     const now = await s.read(w.path);
     if (!equalText(now, w.removeArea ? null : w.after)) {
       check(now === w.before, "Conflict. Compare the file " + w.path);

@@ -60,7 +60,11 @@ export function recoveryBanner(s: Store, area: HTMLElement) {
         const current = await s.read(w.path);
         btn(el, w.path, () => open(s, w.path));
         comparison(el, current ?? "", w.after);
-        if (current && containsTransfer(pending, current)) {
+        if (
+          pending.writes.length === 1 &&
+          current &&
+          containsTransfer(pending, current)
+        ) {
           btn(el, "Accept existing result", () =>
             s.action(async () => {
               if (

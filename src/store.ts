@@ -790,7 +790,15 @@ export class Store extends Repository {
       source: e,
       weeklyItem,
       noteProject: kind === "note" ? target?.id : undefined,
-      writes: [{ path, before, after }],
+      operation: area && !target && kind !== "week" ? uid() : undefined,
+      writes: [
+        { path, before, after },
+        ...(area && !target && kind !== "week"
+          ? this.plan.areaProjectWrites([
+              { project: this.decode(path, after), area },
+            ])
+          : []),
+      ],
     });
     if (typeof createFragment === "undefined") return;
     const link = createFragment();
