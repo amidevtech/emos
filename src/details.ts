@@ -174,6 +174,14 @@ export class Details extends ItemView {
         );
         text.focus();
       });
+    if (!p.closed && p.tasks.length === 1 && p.tasks[0]?.id)
+      btn(footer, "Move to @Tasks", () => {
+        const m = dialog(this.s.app, "Move the task and notes to @Tasks?");
+        m.contentEl.createEl("p", {
+          text: "The original project file will move to the trash.",
+        });
+        submit(m, this.s, "Move task", () => this.s.convertTask(p));
+      });
     if (!p.closed) btn(footer, "Add task", () => taskDialog(this.s, p));
     btn(footer, p.closed ? "Reopen" : "Close project", () =>
       closing(this.s, p),

@@ -162,7 +162,7 @@ export function review(el: HTMLElement, s: Store, start: string, plan: Plan) {
         check(
           !plan.items.some(
             (i) =>
-              !s.projects
+              !s.workItems
                 .find((p) => p.id === i.projectId)
                 ?.tasks.some((t) => t.id === i.taskId && t.done),
           ),
@@ -174,15 +174,17 @@ export function review(el: HTMLElement, s: Store, start: string, plan: Plan) {
             closed: stamp(),
             report: r,
             matrix: Object.fromEntries(
-              s.active.map((p) => [
-                p.id,
-                { title: p.title, q: p.q, rank: p.rank },
-              ]),
+              s.workItems
+                .filter((p) => !p.closed)
+                .map((p) => [p.id, { title: p.title, q: p.q, rank: p.rank }]),
             ),
           });
       }),
     );
   }
+  btn(tools, "Archive completed standalone tasks", () =>
+    s.action(() => s.archiveTasks()),
+  );
   btn(tools, "Preview export", () =>
     s.action(async () => {
       const path = s.c.weeks + "/" + plan.week + ".md",

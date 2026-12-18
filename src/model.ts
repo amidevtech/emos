@@ -122,6 +122,8 @@ export type Task = {
   line: number;
 };
 export type Project = {
+  single?: boolean;
+  completed?: string;
   id: string;
   path: string;
   raw: string;

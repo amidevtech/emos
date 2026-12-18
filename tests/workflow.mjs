@@ -155,8 +155,10 @@ test("new single task and append from Inbox", async () => {
   const { s } = setup();
   await s.capture("Zamówić toner");
   await s.route(s.items[0], "single", "Zamówić toner", 2, []);
+  assert.equal(s.active.length,0);
+  assert.equal(s.workItems[0].q,2);
+  await s.convertTask(s.workItems[0]);
   const p = s.active[0];
-  assert.equal(p.tasks.length, 1);
   await s.capture("Opłacić\nOpis");
   await s.route(s.items[0], "add", "Opłacić", 0, [], p);
   assert.equal(s.active[0].tasks.length, 2);
@@ -276,9 +278,9 @@ test("interrupted transfer before destination creation survives restart", async 
   assert.equal(restarted.orphanMarkers.length, 0);
   await restarted.resume();
   await restarted.resume();
-  assert.equal(restarted.active.length, 1);
-  assert.equal(restarted.active[0].tasks.length, 1);
-  assert.equal(restarted.active[0].q, 2);
+  assert.equal(restarted.workItems.length, 1);
+  assert.equal(restarted.workItems[0].tasks.length, 1);
+  assert.equal(restarted.workItems[0].q, 2);
   assert.equal(restarted.items.length, 0);
   assert(!files.get(defaults.inbox).includes("emos:pending"));
 });
@@ -313,11 +315,11 @@ test("source edit after project creation keeps both versions", async () => {
   await assert.rejects(s.route(s.items[0], "single", "Idea", 1, []));
   assert(s.data.pending);
   assert(files.get(defaults.inbox).includes("Edit"));
-  assert.equal(s.projects.length, 1);
+  assert.equal(s.workItems.length, 1);
   await assert.rejects(s.resume());
   await s.discard();
   assert.equal(s.items[0].text, "Edit");
-  assert.equal(s.projects[0].title, "Idea");
+  assert.equal(s.workItems[0].title, "Idea");
 });
 test("weekly file renamed and edited before retry needs explicit confirmation", async () => {
   const { s, files } = setup();
@@ -423,7 +425,7 @@ test("three quick captures keep distinct IDs and concurrent duplicate decisions 
     [1, 2].map(() => s.run(() => s.route(e, "single", "Repeat", 0, []))),
   );
   assert.equal(results.filter((x) => x.status === "fulfilled").length, 1);
-  assert.equal(s.active.length, 1);
+  assert.equal(s.workItems.length, 1);
   assert.equal(s.items.length, 2);
 });
 
@@ -482,8 +484,8 @@ test("rapid log creates three entries in one write and routes each independently
   );
   await s.route(item, "single", M.outline(item.text).title, 2, []);
   assert.equal(s.items.length, 0);
-  assert.equal(s.active.length, 2);
-  assert.equal(s.active[1].tasks[0].title, "Approve invoices");
+  assert.equal(s.workItems.length, 2);
+  assert.equal(s.workItems[1].tasks[0].title, "Approve invoices");
 });
 test("rapid log preserves a nested weekly note and does not create tasks", async () => {
   const { s, files } = setup();
@@ -634,7 +636,7 @@ test("adjacent identical items have separate stable IDs across removal and resta
   await other.refresh(defaults.inbox);
   assert.equal(other.items[0].id, second.id);
   await s.route(s.items[0], "single", "A", 1, []);
-  assert.equal(s.active.length, 2);
+  assert.equal(s.workItems.length, 2);
   assert.equal(files.get(defaults.inbox), "");
 });
 test("legacy wrappers are backed up and removed once without changing original dates", async () => {
@@ -1221,7 +1223,46 @@ test("creating a project from inbox adds it to its area",async()=>{
 const {s,files}=setup(),a=M.area("FCM");await s.plan.saveAreas([a])
 await s.capture("New project")
 const e=s.items[0]
-await s.route(e,"single","New project",0,[],undefined,a.id)
+await s.route(e,"project","New project",0,["Task"],undefined,a.id)
 assert.match(files.get("EMOS/Areas/FCM.md"),/\[\[EMOS\/Projects\/New project\|New project\]\]/)
 assert.equal(s.items.length,0)
 })
+
+test("standalone checkbox, weekly commitment and archive retain identity", async () => {
+  const {s,files} = setup();
+  await s.capture("Send invoice\nInvoice 22");
+  await s.route(s.items[0],"single","Send invoice",1,[]);
+  await s.capture("Call");
+  await s.route(s.items[0],"single","Call",2,[]);
+  const p = s.workItems.find(x=>x.title==="Send invoice"), t = p.tasks[0];
+  const day = M.today(), w = week(day);
+  await s.plan.choose(p,t,w,{day,bigRock:true});
+  files.set(p.path,p.raw.replace("- [ ] Send invoice","- [x] Send invoice"));
+  await s.refresh(p.path);
+  assert.match(files.get(p.path), /## Completed[\s\S]*Send invoice ✅/);
+  const completed = s.workItems.find(x=>x.id===p.id);
+  await s.task(completed,t.title,completed.tasks[0],0);
+  assert.match(files.get(p.path),/- \[ \] Send invoice #emos/);
+  const reopened = s.workItems.find(x=>x.id===p.id);
+  await s.task(reopened,t.title,reopened.tasks[0],5);
+  await s.archiveTasks();
+  await s.archiveTasks();
+  const archived = s.workItems.find(x=>x.id===p.id);
+  assert.equal(archived.path, defaults.projects+"/Completed/Tasks/"+day.slice(0,7)+".md");
+  assert.equal(archived.note,"Invoice 22");
+  assert.equal(archived.tasks[0].id,s.plan.get(w).items[0].taskId);
+  assert.equal(s.projects.length,0);
+  assert.equal(s.workItems.filter(x=>!x.closed).length,1);
+  assert.doesNotMatch(files.get(p.path),/Send invoice/);
+});
+test("manual conversion preserves planning identifiers and context in both directions",async()=>{
+  const {s,files}=setup(), p=await add(s,"Portal",1,["Call"]);
+  await s.convertTask(p);
+  assert.equal(files.has(p.path),false);
+  const single=s.workItems[0];
+  assert.equal(single.tasks[0].id,p.tasks[0].id);
+  assert.match(single.note,/Portal/);
+  await s.convertTask(single);
+  assert.equal(s.active[0].id,p.id);
+  assert.equal(s.active[0].tasks[0].id,p.tasks[0].id);
+});

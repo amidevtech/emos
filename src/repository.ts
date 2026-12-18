@@ -28,7 +28,7 @@ export abstract class Repository {
         await this.vault.createFolder(dir);
     }
   }
-  async write({ path, before, after, removeArea }: Write) {
+  async write({ path, before, after, removeArea, retireProject }: Write) {
     check(
       this.alive &&
         normalizePath(path) === path &&
@@ -40,9 +40,13 @@ export abstract class Repository {
     );
     const f = this.file(path);
     const conflict = "File changed. Check " + path;
-    if (removeArea) {
+    if (removeArea || retireProject) {
       check(
-        areaFilePath(this.c.areasFolder, path) &&
+        (removeArea
+          ? areaFilePath(this.c.areasFolder, path)
+          : path.startsWith(this.c.projects + "/") &&
+            before !== null &&
+            this.decode(path, before).id === retireProject) &&
           path.endsWith(".md") &&
           f &&
           before !== null &&
@@ -121,7 +125,7 @@ export abstract class Repository {
     );
     await this.refresh(path);
   }
-  relocate(text: string, path: string) {
+  relocate(text: string, path: string, source = this.c.inbox) {
     if (!this.app.metadataCache) return text;
     const destination = (link: string) => {
       if (!link || link.startsWith("#") || /^(?:\w+:|\/)/.test(link))
@@ -133,10 +137,7 @@ export abstract class Repository {
       } catch {
         return link;
       }
-      const target = this.app.metadataCache.getFirstLinkpathDest(
-        key,
-        this.c.inbox,
-      );
+      const target = this.app.metadataCache.getFirstLinkpathDest(key, source);
       if (
         !target ||
         this.app.metadataCache.getFirstLinkpathDest(key, path) === target

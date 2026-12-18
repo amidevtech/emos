@@ -6,6 +6,14 @@ import {
   cleanLegacy,
   type InboxIndex,
 } from "./inbox";
+import {
+  emptyTasks,
+  insertBlock,
+  taskBlock,
+  readSingles,
+  renderSingle,
+  stripBlock,
+} from "./standalone";
 import { outline, taskInput } from "./rapid-log";
 import { validDay, today, Planning } from "./planning";
 import { Repository } from "./repository";
@@ -60,6 +68,7 @@ export type Write = {
   before: string | null;
   after: string;
   removeArea?: true;
+  retireProject?: string;
 };
 
 export type Data = {
@@ -145,15 +154,35 @@ export class Store extends Repository {
     return this.c.columns.find((c) => c.id === task.lane) ?? todo;
   }
 
+  private singles = new Map<string, Project[]>();
+  get tasksPath() {
+    return this.c.projects + "/@Tasks.md";
+  }
+  isTaskFile(path: string) {
+    return (
+      path === this.tasksPath ||
+      (path.startsWith(this.c.projects + "/Completed/Tasks/") &&
+        /^\d{4}-\d{2}\.md$/.test(
+          path.slice((this.c.projects + "/Completed/Tasks/").length),
+        ))
+    );
+  }
   get projects() {
+    return this.workItems.filter((p) => !p.single);
+  }
+  get workItems() {
+    const all = [
+      ...this.files.values(),
+      ...Array.from(this.singles.values()).flat(),
+    ];
     const counts = new Map<string, number>();
     const ids = (p: Project) => [
       p.id,
       ...p.tasks.map((t) => t.id).filter(Boolean),
     ];
-    for (const p of this.files.values())
+    for (const p of all)
       for (const id of ids(p)) counts.set(id, (counts.get(id) ?? 0) + 1);
-    return [...this.files.values()]
+    return all
       .filter((p) => ids(p).every((id) => counts.get(id) === 1))
       .sort(order);
   }
@@ -225,6 +254,47 @@ export class Store extends Repository {
     this.errors.delete(path);
     try {
       const raw = await this.read(path);
+      if (this.isTaskFile(path)) {
+        const previous = this.singles.get(path) ?? [];
+        if (previous.length && previous[0]!.raw === raw) return;
+        this.singles.delete(path);
+        if (raw !== null) {
+          check(
+            !/^emos_schema:/m.test(raw),
+            "Reserved task file contains a project",
+          );
+          const next = readSingles(path, raw);
+          this.singles.set(path, next);
+          if (path === this.tasksPath && this.ready && !this.data.pending) {
+            for (const p of next) {
+              const old = previous.find((x) => x.id === p.id);
+              if (!old || old.closed === p.closed) continue;
+              const current = this.singles
+                .get(path)
+                ?.find((x) => x.id === p.id);
+              check(current, "Task changed during update");
+              const day = current.closed ? today() : undefined;
+              const normalized = { ...current, completed: day };
+              await this.start({
+                operation: uid(),
+                writes: [
+                  {
+                    path,
+                    before: current.raw,
+                    after: insertBlock(
+                      stripBlock(current),
+                      renderSingle(normalized),
+                      current.closed,
+                    ),
+                  },
+                  ...this.plan.completionWrites(old, current),
+                ],
+              });
+            }
+          }
+        }
+        return;
+      }
       if (this.plan.matches(path)) return await this.plan.loadFile(path, raw);
       if (path === this.c.inbox) {
         this.lastInbox = raw;
@@ -293,6 +363,7 @@ export class Store extends Repository {
         oldInbox = this.lastInbox;
       await this.refresh(path);
       changed ||=
+        this.isTaskFile(path) ||
         revision !== this.plan.revision ||
         previous !== this.files.get(path) ||
         this.errors.get(path) !== oldError ||
@@ -307,6 +378,7 @@ export class Store extends Repository {
     validate(this.c);
     this.ready = false;
     this.files.clear();
+    this.singles.clear();
     this.plan = new Planning(this);
     this.errors.clear();
     await this.refresh(this.c.inbox);
@@ -421,7 +493,10 @@ export class Store extends Repository {
       "Wait for indexing or resolve the pending operation first",
     );
     if (p)
-      check(this.projects.includes(p), "Project changed or has a duplicate ID");
+      check(
+        this.workItems.includes(p),
+        "Project changed or has a duplicate ID",
+      );
   }
   async update(p: Project, after: string) {
     this.guard(p);
@@ -437,7 +512,7 @@ export class Store extends Repository {
   ) {
     const root = this.c.projects + "/",
       archive = root + "Completed/";
-    const names = new Set<string>();
+    const names = new Set<string>(["@tasks.md"]);
     const key = (name: string) => name.normalize("NFC").toLowerCase();
     for (const dir of [root, archive]) {
       for (const file of this.vault.getFolderByPath(dir.slice(0, -1))
@@ -541,6 +616,28 @@ export class Store extends Repository {
     this.emit();
   }
   async task(p: Project, title: string, t?: Task, lane: Lane = 0) {
+    if (p.single) {
+      this.guard(p);
+      check(t && p.path === this.tasksPath && p.tasks.includes(t));
+      const finished = lane === done.id;
+      const next = {
+        ...p,
+        closed: finished,
+        completed: finished ? p.completed || today() : undefined,
+        tasks: [
+          { ...t, title, lane: finished ? t.lane : lane, done: finished },
+        ],
+      };
+      const after = insertBlock(stripBlock(p), renderSingle(next), finished);
+      await this.start({
+        operation: uid(),
+        writes: [
+          { path: p.path, before: p.raw, after },
+          ...this.plan.completionWrites(p, next),
+        ],
+      });
+      return;
+    }
     check(!p.closed);
     const row = taskLine(
       title,
@@ -576,6 +673,16 @@ export class Store extends Repository {
   }
   async move(p: Project, q: number, index: number) {
     this.guard(p);
+    if (p.single) {
+      check(!p.closed && q >= 0 && q < 4);
+      await this.write({
+        path: p.path,
+        before: p.raw,
+        after: insertBlock(stripBlock(p), renderSingle({ ...p, q }), false),
+      });
+      this.emit();
+      return;
+    }
     const list = this.active.filter((x) => x !== p && x.q === q);
     check(
       index >= 0 && index <= list.length && q >= 0 && q < 4,
@@ -612,6 +719,120 @@ export class Store extends Repository {
     await this.vault.create(backup, JSON.stringify(writes, null, 2));
     this.data.backup = backup;
     await this.start({ writes });
+  }
+  async convertTask(p: Project) {
+    this.guard(p);
+    check(
+      !p.closed && p.tasks.length === 1 && p.tasks[0]!.id,
+      "Choose an open item with one identified task",
+    );
+    const t = p.tasks[0]!;
+    if (p.single) {
+      const base =
+        p.title
+          .replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ")
+          .trim()
+          .replace(/^[. ]+|[. ]+$/g, "") || "Project";
+      const path = this.projectPath(base, today(), false);
+      const e = { id: p.id, at: p.created || stamp() } as Entry;
+      const title = this.relocate(p.title, path, p.path);
+      let after = createProject(
+        e,
+        title,
+        this.relocate(p.note, path, p.path),
+        p.q,
+        p.rank,
+        [],
+      );
+      const last = this.decode(path, after).last;
+      after = linesOf(after, (l) =>
+        l.splice(last, 0, taskLine(title, t.id, t.lane, t.done)),
+      );
+      if (p.area) after = fields(after, this.plan.projectAreaFields(p.area));
+      await this.start({
+        operation: uid(),
+        writes: [
+          { path, before: null, after },
+          { path: p.path, before: p.raw, after: stripBlock(p) },
+          ...this.plan.areaProjectWrites([
+            { project: this.decode(path, after), area: p.area || "" },
+          ]),
+        ],
+      });
+    } else {
+      const path = this.tasksPath,
+        before = await this.read(path);
+      check(!this.errors.has(path), "Check standalone task file");
+      const note = [p.title !== t.title ? p.title : "", p.note]
+        .filter(Boolean)
+        .join("\n");
+      const block = renderSingle(
+        {
+          ...p,
+          created: p.created || today(),
+          note: this.relocate(note, path, p.path),
+          tasks: [{ ...t, title: this.relocate(t.title, path, p.path) }],
+        },
+        t.done ? today() : undefined,
+      );
+      await this.start({
+        operation: uid(),
+        writes: [
+          {
+            path,
+            before,
+            after: insertBlock(before ?? emptyTasks, block, t.done),
+          },
+          ...this.plan.areaProjectWrites([{ project: p, area: "" }]),
+          { path: p.path, before: p.raw, after: "", retireProject: p.id },
+        ],
+      });
+    }
+  }
+  async archiveTasks() {
+    this.guard();
+    const before = await this.read(this.tasksPath);
+    if (!before) return;
+    const items = readSingles(this.tasksPath, before)
+      .filter((p) => p.closed)
+      .reverse();
+    if (!items.length) return;
+    const months = new Map<string, Write>();
+    let after = before;
+    for (const p of items) {
+      check(
+        this.workItems.some(
+          (x) => x.id === p.id && x.path === p.path && x.raw === before,
+        ),
+        "Task changed or has a duplicate ID",
+      );
+      const day = p.completed || today();
+      check(validDay(day), "Invalid completion date");
+      const path =
+        this.c.projects + "/Completed/Tasks/" + day.slice(0, 7) + ".md";
+      let w = months.get(path);
+      if (!w) {
+        const raw = await this.read(path);
+        w = {
+          path,
+          before: raw,
+          after: raw ?? "# Tasks · " + day.slice(0, 7) + "\n\n## Completed\n",
+        };
+        months.set(path, w);
+      }
+      const t = p.tasks[0]!;
+      const moved = {
+        ...p,
+        note: this.relocate(p.note, path, p.path),
+        tasks: [{ ...t, title: this.relocate(t.title, path, p.path) }],
+      };
+      w.after = insertBlock(w.after, renderSingle(moved, day), true);
+      after = stripBlock({ ...p, raw: after });
+    }
+    await this.start({
+      operation: uid(),
+      writes: [...months.values(), { path: this.tasksPath, before, after }],
+    });
   }
   async restore() {
     this.guard();
@@ -721,7 +942,28 @@ export class Store extends Repository {
       }));
     let path: string, before: string | null, after: string;
     let weeklyItem: string | undefined;
-    if (kind === "week") {
+    if (kind === "single" && !target) {
+      path = this.tasksPath;
+      before = await this.read(path);
+      check(
+        !this.errors.has(path) &&
+          !this.workItems.some((p) => p.tasks.some((t) => t.id === e.id)),
+        "Check standalone task file",
+      );
+      const block = taskBlock(
+        {
+          id: uid(),
+          q,
+          area,
+          at: e.at,
+          completed: log.done ? today() : undefined,
+        },
+        taskLine(this.relocate(title, path), e.id, 0, log.done),
+        this.relocate(note, path),
+      );
+      after = insertBlock(before ?? emptyTasks, block, log.done);
+      readSingles(path, after);
+    } else if (kind === "week") {
       path = this.c.weeks + "/" + week(e.at) + ".md";
       before = await this.read(path);
       const text = this.relocate(e.text, path);
@@ -783,17 +1025,20 @@ export class Store extends Repository {
         kind === "single" ? [{ title, done: log.done }] : relocateTasks(path),
       );
     }
-    if (area && !target && kind !== "week")
+    if (area && !target && kind !== "week" && kind !== "single")
       after = fields(after, this.plan.projectAreaFields(area));
-    if (kind !== "week") this.decode(path, after);
+    if (kind !== "week" && path !== this.tasksPath) this.decode(path, after);
     await this.start({
       source: e,
       weeklyItem,
       noteProject: kind === "note" ? target?.id : undefined,
-      operation: area && !target && kind !== "week" ? uid() : undefined,
+      operation:
+        area && !target && kind !== "week" && kind !== "single"
+          ? uid()
+          : undefined,
       writes: [
         { path, before, after },
-        ...(area && !target && kind !== "week"
+        ...(area && !target && kind !== "week" && kind !== "single"
           ? this.plan.areaProjectWrites([
               { project: this.decode(path, after), area },
             ])
@@ -807,7 +1052,7 @@ export class Store extends Repository {
         path +
           (kind === "week" || kind === "note"
             ? "#" + e.at.slice(0, 10)
-            : target
+            : target || kind === "single"
               ? "#^emos-" + e.id
               : ""),
         this.c.inbox,

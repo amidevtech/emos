@@ -214,7 +214,7 @@ export function planningView(
     daily = state.mode === "Today",
     w = week(daily ? today() : state.day),
     plan = api.get(w),
-    projects = s.active,
+    projects = s.workItems.filter((p) => !p.closed),
     items = new Map(plan.items.map((i) => [i.taskId, i]));
   const host = root.parentElement!;
   const match = (...v: string[]) =>
@@ -243,7 +243,7 @@ export function planningView(
   btn(bar, "Matrix ↗", () => go(1));
   for (const key of s.data.uncertain ?? []) {
     const [pid, tid] = key.split(":"),
-      p = s.projects.find((x) => x.id === pid),
+      p = s.workItems.find((x) => x.id === pid),
       t = p?.tasks.find((x) => x.id === tid);
     if (p && t)
       btn(
@@ -264,7 +264,7 @@ export function planningView(
     review(el, s, daily ? monday(today()) : state.day, plan);
     if (plan.closed) return;
   }
-  const indexed = new Map(s.projects.map((p) => [p.id, p]));
+  const indexed = new Map(s.workItems.map((p) => [p.id, p]));
   for (const item of plan.items) {
     const p = indexed.get(item.projectId);
     if (!p?.tasks.some((t) => t.id === item.taskId))
@@ -360,7 +360,7 @@ export function planningView(
         .querySelector<HTMLElement>('[data-project="' + p.id + '"] button')
         ?.focus();
     });
-    btn(row, "+ Task", () => taskDialog(s, p));
+    if (!p.single) btn(row, "+ Task", () => taskDialog(s, p));
     if (p.tasks.some((t) => !t.done))
       btn(row, "Delegate / Outlook", () => {
         const m = dialog(s.app, p.title),
@@ -628,7 +628,7 @@ export function planningView(
         text: [
           "Q" + (p.q + 1),
           "Area · " + api.label(id, true),
-          "Project · " + p.title,
+          p.single ? "Standalone task" : "Project · " + p.title,
           s.columnFor(t).name,
         ].join(" · "),
       });

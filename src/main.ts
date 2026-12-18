@@ -71,6 +71,11 @@ export default class Emos extends Plugin {
         btn(m.contentEl, "Cancel", () => m.close());
       });
     this.addCommand({
+      id: "archive-completed-tasks",
+      name: "Archive completed standalone tasks",
+      callback: () => s.action(() => s.archiveTasks()),
+    });
+    this.addCommand({
       id: "restore-order",
       name: "Restore order from the last backup",
       checkCallback: (checking) => {

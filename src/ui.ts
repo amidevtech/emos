@@ -300,11 +300,12 @@ export class Board extends ItemView {
     }
     if (this.mode === 1 && (this.filter || this.areaId !== "*"))
       area.createDiv({ text: "Clear search to reorder projects." });
-    const list = projects.filter(
+    const list = (this.mode === 1 ? s.workItems : projects).filter(
       (p) =>
         (this.mode !== 1 ||
           this.areaId === "*" ||
-          this.areaId === (p.area || "")) &&
+          this.areaId ===
+            (p.single ? s.plan.effective(p, p.tasks[0]) : p.area || "")) &&
         p.closed === (this.mode === 3) &&
         match([p.title, p.note, ...p.tasks.map((t) => t.title)].join(" ")),
     );
@@ -533,7 +534,14 @@ export class Board extends ItemView {
       });
       const move = (p: Project, to: number, index: number) =>
         s.action(async () => {
-          await s.move(p, to, index);
+          await s.move(
+            p,
+            to,
+            list
+              .filter((x) => x !== p && x.q === to)
+              .slice(0, index)
+              .filter((x) => !x.single).length,
+          );
           this.focusProject(p.id);
         });
       const accept = (d: Drag) => !this.filter && this.areaId === "*" && !d.t;
@@ -544,6 +552,27 @@ export class Board extends ItemView {
       items.forEach((p, i) => {
         const card = col.createDiv("emos-card");
         card.createEl("small", { cls: "emos-rank", text: String(i + 1) });
+        if (p.single) {
+          card.dataset.emosId = p.id;
+          const t = p.tasks[0]!;
+          btn(
+            card,
+            t.title,
+            () =>
+              void s.app.workspace.openLinkText(
+                p.path + "#^emos-" + t.id,
+                p.path,
+              ),
+            "emos-title",
+          );
+          btn(card, "Done", () => s.action(() => s.task(p, t.title, t, 5)));
+          btn(card, "Edit", () => taskDialog(s, p, t));
+          btn(card, "Convert to project", () =>
+            s.action(() => s.convertTask(p)),
+          );
+          if (!this.filter && this.areaId === "*") drag(card, s, { p });
+          return;
+        }
         this.topic(card, p);
         if (this.filter || this.areaId !== "*") return;
         const reorder = (to: number) => {

@@ -247,7 +247,9 @@ export class Planning {
       string,
       { area: string; day: string; week: string }
     >();
-    const active = new Map(this.s.active.map((p) => [p.id, p]));
+    const active = new Map(
+      this.s.workItems.filter((p) => !p.closed).map((p) => [p.id, p]),
+    );
     for (const plan of this.weeks.values())
       if (!plan.closed)
         for (const item of plan.items) {
@@ -768,7 +770,7 @@ export class Planning {
   }
   used(id: string) {
     return (
-      [...this.s.files.values()].some((p) => p.area === id) ||
+      this.s.workItems.some((p) => p.area === id) ||
       [...this.raw].some(
         ([k, r]) =>
           k !== "areas" &&
