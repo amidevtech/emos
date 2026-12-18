@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, type Plugin } from "obsidian";
+import { MarkdownView, Notice, type Plugin, type View } from "obsidian";
 import { check, type Entry } from "./model";
 import type { Store } from "./store";
 import { ask } from "./forms";
@@ -30,7 +30,12 @@ export async function syncInbox(s: Store) {
   }
   await s.refreshBatch([s.c.inbox]);
 }
-export async function openInbox(s: Store, entry?: Entry, quick = false) {
+export async function openInbox(
+  s: Store,
+  entry?: Entry,
+  quick = false,
+  target?: View,
+) {
   const w = s.app.workspace;
   if (!s.file(s.c.inbox)) {
     check(!entry && !s.data.pending, "Inbox is missing");
@@ -46,7 +51,13 @@ export async function openInbox(s: Store, entry?: Entry, quick = false) {
   }
   const current = entry ? s.items.find((x) => x.id === entry.id) : undefined;
   check(!entry || current, "Entry changed. Reopen Structured Inbox.");
-  const leaf = views(s)[0]?.leaf ?? w.getLeaf("tab");
+  const leaf = target?.leaf ?? views(s)[0]?.leaf ?? w.getLeaf("tab");
+  if (target)
+    check(
+      leaf.view === target &&
+        (!(target instanceof MarkdownView) || target.file?.path === s.c.inbox),
+      "The EMOS tab changed. Open Inbox again.",
+    );
   if (!(leaf.view instanceof MarkdownView) || leaf.view.getMode() !== "source")
     await leaf.setViewState({
       type: "markdown",
@@ -70,13 +81,17 @@ export async function openInbox(s: Store, entry?: Entry, quick = false) {
     editor.scrollIntoView({ from: pos, to: pos }, true);
   }
   editor.focus();
+  return view;
 }
 export function registerInbox(
   plugin: Plugin,
   s: Store,
   structured: () => void,
 ) {
-  s.openNote = (entry, quick) => s.action(() => openInbox(s, entry, quick));
+  s.openNote = (entry, quick) =>
+    s.action(async () => {
+      await openInbox(s, entry, quick);
+    });
   plugin.addCommand({
     id: "open-inbox",
     name: "Open inbox",

@@ -860,3 +860,46 @@ test("Kanban keeps status across renames and reordering, falls back after remova
     M.validate({ ...defaults, columns: [{ ...custom, name: " done " }] }),
   );
 });
+
+test("EMOS Inbox edits in the board tab even with a separate unsaved Inbox", async () => {
+  const { s, files } = setup();
+  const path = defaults.inbox;
+  files.set(path, "- Saved");
+  const content = "- New draft";
+  const ordinary = Object.assign(new M.MarkdownView(), {
+    file: { path },
+    getMode: () => "source",
+    editor: { getValue: () => content },
+    save: async () => files.set(path, content),
+  });
+  const other = { view: ordinary };
+  ordinary.leaf = other;
+  let focused = false;
+  const board = {};
+  const leaf = {
+    view: board,
+    setViewState: async ({ type, state }) => {
+      assert.equal(type, "markdown");
+      assert.deepEqual(state, { file: path, mode: "source" });
+      assert.equal(files.get(path), content);
+      leaf.view = Object.assign(new M.MarkdownView(), {
+        leaf,
+        file: { path },
+        editor: {
+          focus: () => {
+            focused = true;
+          },
+        },
+      });
+    },
+  };
+  board.leaf = leaf;
+  s.app.workspace = {
+    getLeavesOfType: () => [other],
+    revealLeaf: async (active) => assert.equal(active, leaf),
+  };
+  assert.equal(await M.openInbox(s, undefined, false, board), leaf.view);
+  assert.ok(focused);
+  assert.equal(other.view, ordinary);
+  await assert.rejects(M.openInbox(s, undefined, false, board), /tab changed/);
+});

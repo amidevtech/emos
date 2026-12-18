@@ -15,17 +15,21 @@
   gap: 6px;
   flex-wrap: wrap;
 }
+.emos-editor-nav,
 .emos-root > .emos-bar {
+  flex-shrink: 0;
   padding: 12px 16px;
   border-bottom: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
 }
+.emos-editor-nav .emos-capture,
 .emos-root .emos-capture {
   margin-inline-start: auto;
 }
 .emos-bar input[type="search"] {
   width: 132px;
 }
+.emos-editor-nav button,
 .emos-root button,
 .emos-root select {
   font-size: var(--font-ui-smaller);

@@ -1,7 +1,7 @@
-import { registerInbox, syncInbox } from "./native-inbox";
-import { Plugin, Notice } from "obsidian";
+import { openInbox, registerInbox, syncInbox } from "./native-inbox";
+import { Plugin, Notice, type View, type MarkdownView } from "obsidian";
 import { Store, defaults, type Data } from "./store";
-import { Board, names, types } from "./ui";
+import { Board, names, types, navigation } from "./ui";
 import { closing, dialog, btn } from "./forms";
 import { Details, detailType, showDetails } from "./details";
 import { Settings } from "./settings";
@@ -74,8 +74,60 @@ export default class Emos extends Plugin {
       else void this.show(n, id);
     };
     registerInbox(this, s, () => go(0));
+    // Keep the native editor intact. Only the toolbar changes on index updates.
+    const bars = new Map<MarkdownView, HTMLElement>();
+    const refreshBars = () => {
+      for (const [view, bar] of bars) {
+        if (
+          view.leaf.view !== view ||
+          view.file?.path !== s.c.inbox ||
+          !bar.isConnected
+        ) {
+          bar.remove();
+          bars.delete(view);
+          continue;
+        }
+        bar.empty();
+        navigation(
+          bar,
+          s,
+          -1,
+          (mode) => {
+            s.action(async () => {
+              await syncInbox(s);
+              if (view.leaf.view === view && view.file?.path === s.c.inbox)
+                await view.leaf.setViewState({
+                  type: types[mode]!,
+                  active: true,
+                });
+            });
+          },
+          (quick) => inbox(view, quick),
+        );
+      }
+    };
+    const inbox = (target: View, quick: boolean) => {
+      s.action(async () => {
+        const view = await openInbox(s, undefined, quick, target);
+        if (!s.alive || view.leaf.view !== view) return;
+        if (!bars.has(view)) {
+          const bar = view.containerEl.createDiv("emos-bar emos-editor-nav");
+          view.contentEl.before(bar);
+          bars.set(view, bar);
+        }
+        refreshBars();
+      });
+    };
+    s.listeners.add(refreshBars);
+    this.registerEvent(this.app.workspace.on("file-open", refreshBars));
+    this.registerEvent(this.app.workspace.on("layout-change", refreshBars));
+    this.register(() => {
+      s.listeners.delete(refreshBars);
+      for (const bar of bars.values()) bar.remove();
+      bars.clear();
+    });
     types.forEach((type, i) => {
-      this.registerView(type, (leaf) => new Board(leaf, s, i, go));
+      this.registerView(type, (leaf) => new Board(leaf, s, i, go, inbox));
       this.addCommand({
         id: [
           "open-structured-inbox",

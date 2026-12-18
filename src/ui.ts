@@ -21,6 +21,29 @@ export const types = [
   "emos-kanban",
   "emos-closed",
 ];
+export function navigation(
+  bar: HTMLElement,
+  s: Store,
+  mode: number,
+  go: (mode: number) => void,
+  inbox: (quick: boolean) => void,
+) {
+  btn(
+    bar,
+    "Inbox",
+    () => inbox(false),
+    mode === -1 ? "mod-cta" : "emos-notebook",
+  );
+  names.forEach((name, i) =>
+    btn(
+      bar,
+      name + (i === 0 ? " " + s.items.length : ""),
+      () => go(i),
+      i === mode ? "mod-cta" : "",
+    ),
+  );
+  btn(bar, "+ Quick capture", () => inbox(true), "emos-capture");
+}
 export class Board extends ItemView {
   filter = "";
   skip = 0;
@@ -31,6 +54,7 @@ export class Board extends ItemView {
     public s: Store,
     public mode: number,
     public go: (n: number, id?: string) => void,
+    private inbox: (board: Board, quick: boolean) => void,
   ) {
     super(leaf);
   }
@@ -82,21 +106,7 @@ export class Board extends ItemView {
     el.empty();
     el.addClass("emos-root");
     const bar = el.createDiv("emos-bar");
-    btn(bar, "Inbox", () => s.openNote(), "emos-notebook");
-    names.forEach((n, i) =>
-      btn(
-        bar,
-        n + (i === 0 ? " " + s.items.length : ""),
-        () => this.go(i),
-        i === this.mode ? "mod-cta" : "",
-      ),
-    );
-    btn(
-      bar,
-      "+ Quick capture",
-      () => s.openNote(undefined, true),
-      "emos-capture",
-    );
+    navigation(bar, s, this.mode, this.go, (quick) => this.inbox(this, quick));
     const search = bar.createEl("input", {
       placeholder: "Search…",
       type: "search",

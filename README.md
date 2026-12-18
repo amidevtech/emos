@@ -6,6 +6,7 @@ A local desktop plugin for Obsidian. Capture ideas, prioritize projects and mana
 
 Install `manifest.json`, `main.js` and `styles.css` in `.obsidian/plugins/emos/`. Enable EMOS under **Settings → Community plugins**. After replacing the files, toggle EMOS off and on to load the new version.
 
+- Select **Inbox** on an EMOS board to edit the same note in the current tab with the EMOS navigation bar above the native editor. **+ Quick capture** jumps to the end. Use the bar to return to a board.
 - **Open inbox** opens the Inbox note in Obsidian’s Markdown editor. **Quick capture** moves the cursor to the end of the note. Both are available in the command palette and can be assigned a hotkey.
 - Choose the **Open Structured Inbox** icon in the note header, use the dashboard ribbon icon or run **Open Structured Inbox**. This opens a separate tab with actions for each entry.
 - In **Matrix**, drag a project by its grip to change its position or move it to another quadrant. Clear search to enable dragging. Select its title to find the corresponding Kanban row. Double-click the card or press Shift+Enter on its title to toggle notes in the right sidebar. Double-click another card to switch projects.
