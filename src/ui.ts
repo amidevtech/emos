@@ -5,6 +5,7 @@ import {
   shortcuts,
   toolbarKeys,
 } from "./keyboard";
+import { planningView, planControls, PlanState } from "./planning-view";
 import { outline, splitLog } from "./rapid-log";
 import { recoveryBanner } from "./recovery-ui";
 import { ItemView, WorkspaceLeaf, setIcon } from "obsidian";
@@ -22,12 +23,19 @@ import { Store } from "./store";
 import { areaSelect } from "./forms";
 import { btn, open, closing, taskDialog, route } from "./forms";
 import { drag, drop, type Drag } from "./drag";
-export const names = ["Structured Inbox", "Matrix", "Kanban", "Closed"];
+export const names = [
+  "Structured Inbox",
+  "Matrix",
+  "Kanban",
+  "Closed",
+  "Planning",
+];
 export const types = [
   "emos-inbox",
   "emos-matrix",
   "emos-kanban",
   "emos-closed",
+  "emos-planning",
 ];
 export function navigation(
   bar: HTMLElement,
@@ -52,8 +60,15 @@ export function navigation(
     return button;
   };
   tab("Inbox", "inbox", -1, () => inbox(false));
-  const icons = ["list-tree", "layout-grid", "columns-3", "archive"];
-  names.forEach((name, i) => {
+  const icons = [
+    "list-tree",
+    "layout-grid",
+    "columns-3",
+    "archive",
+    "calendar-range",
+  ];
+  [0, 1, 4, 2, 3].forEach((i) => {
+    const name = names[i]!;
     const button = tab(name, icons[i]!, i, () => go(i));
     if (i === 0)
       button.createSpan({ cls: "emos-count", text: String(s.items.length) });
@@ -61,6 +76,7 @@ export function navigation(
   btn(bar, "+ Quick capture", () => inbox(true), "emos-capture");
 }
 export class Board extends ItemView {
+  state = new PlanState();
   areaId = "*";
   revision = "";
   filter = "";
@@ -77,7 +93,11 @@ export class Board extends ItemView {
     super(leaf);
     const el = this.contentEl;
     const move = (step: number) =>
-      moveFocus(el, "[data-emos-entry],[data-emos-id]", step);
+      moveFocus(
+        el,
+        "[data-emos-entry],[data-emos-id],.emos-plan [data-emos-task]",
+        step,
+      );
     keys(el, {
       "?": () => shortcuts(this.app),
       "/": () => {
@@ -103,7 +123,7 @@ export class Board extends ItemView {
   }
   focusFirst(last = false) {
     const cards = this.contentEl.querySelectorAll<HTMLElement>(
-      "[data-emos-entry],[data-emos-id]",
+      "[data-emos-entry],[data-emos-id],.emos-plan [data-emos-task]",
     );
     const card = cards[last ? cards.length - 1 : 0];
     if (card) focusControl(card.querySelector("button"));
@@ -247,6 +267,8 @@ export class Board extends ItemView {
         s.items.filter((e) => match((e.section ?? "") + " " + e.text)),
       );
     else if (this.mode === 1) this.matrix(area, list);
+    else if (this.mode === 4)
+      planningView(area, s, this.state, this.draw, this.go, this.filter);
     else this.kanban(area, list);
     area.scrollTop = top;
     area.scrollLeft = left;
@@ -611,6 +633,14 @@ export class Board extends ItemView {
             () => taskDialog(s, p, t),
             "emos-title",
           );
+          if (!t.done)
+            planControls(
+              card,
+              s,
+              p,
+              t,
+              week(new Date().toLocaleDateString("sv-SE")),
+            );
         }
       });
     }

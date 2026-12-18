@@ -194,8 +194,9 @@ export default class Emos extends Plugin {
           "open-matrix",
           "open-kanban",
           "open-closed",
+          "open-weekly-planning",
         ][i]!,
-        name: "Open " + names[i],
+        name: i === 4 ? "Open weekly planning" : "Open " + names[i],
         callback: () => go(i),
       });
     });

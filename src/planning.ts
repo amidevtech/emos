@@ -108,12 +108,105 @@ export function planPath(root: string, path: string) {
   );
 }
 type Details = Record<string, Detail>;
+export type Item = {
+  projectId: string;
+  taskId: string;
+  areaAtSelection: string;
+  bigRock: boolean;
+  day: string;
+  at: string;
+};
+export type Plan = {
+  week: string;
+  items: Item[];
+  skipped: Record<string, string>;
+  deferred: Record<string, string>;
+  changes: { item: Item; to: string; at: string }[];
+  baseline?: Item[];
+  closed?: string;
+};
 export class Planning {
   constructor(public s: Store) {}
   raw = new Map<string, string>();
   details = new Map<string, Details>();
   areas: Area[] = [];
   revision = 0;
+  weeks = new Map<string, Plan>();
+  get(w: string): Plan {
+    return (
+      this.weeks.get(w) ?? {
+        week: w,
+        items: [],
+        skipped: {},
+        deferred: {},
+        changes: [],
+      }
+    );
+  }
+  async save(plan: Plan) {
+    check(!this.get(plan.week).closed, "Closed review");
+    await this.s.start({
+      operation: uid(),
+      writes: [this.write("weeks/" + plan.week, plan)],
+    });
+  }
+  find(id: string) {
+    return [...this.weeks.values()].filter(
+      (x) => !x.closed && x.items.some((i) => i.taskId === id),
+    );
+  }
+  async choose(
+    p: Project,
+    t: Task,
+    w: string,
+    item: Pick<Item, "day" | "bigRock"> | null,
+  ) {
+    this.s.guard(p);
+    check(t.id && p.tasks.includes(t) && !t.done && !p.closed);
+    const plan = this.get(w),
+      existing = this.find(t.id);
+    check(
+      !plan.closed && existing.length <= 1,
+      "Check duplicate or closed plan",
+    );
+    const old = existing[0],
+      prev = old?.items.find((i) => i.taskId === t.id);
+    check(!prev || prev.projectId === p.id);
+    check(
+      !item?.day || (validDay(item.day) && week(item.day) === w),
+      "Day outside week",
+    );
+    const writes: Write[] = [],
+      at = stamp();
+    if (item) {
+      const id = this.effective(p, t),
+        skipped = { ...plan.skipped };
+      delete skipped[id];
+      const items = plan.items.filter((i) => i.taskId !== t.id);
+      items.push({
+        ...item,
+        projectId: p.id,
+        taskId: t.id,
+        at,
+        areaAtSelection: id,
+      });
+      writes.push(this.write("weeks/" + w, { ...plan, items, skipped }));
+    }
+    if (old && prev && (!item || old.week !== w)) {
+      check(item || old.week === w);
+      writes.push(
+        this.write("weeks/" + old.week, {
+          ...old,
+          items: old.items.filter((i) => i !== prev),
+          changes: [
+            ...old.changes,
+            { item: prev, at, to: item ? w : "backlog" },
+          ],
+        }),
+      );
+    }
+    if (writes.length) await this.s.start({ operation: uid(), writes });
+  }
   path(key: string) {
     return this.s.c.planning + "/" + key + ".json";
   }
@@ -125,6 +218,7 @@ export class Planning {
     this.revision++;
     if (raw === null) {
       this.raw.delete(key);
+      if (key.startsWith("weeks/")) this.weeks.delete(key.slice(6));
       if (key === "areas") this.areas = [];
       this.details.delete(key.slice(6));
       return;
@@ -143,6 +237,24 @@ export class Planning {
       for (const [id, v] of Object.entries(d.tasks))
         check(safe(id) && (!v.area || safe(v.area)));
       this.details.set(key.slice(6), d.tasks);
+    }
+    if (key.startsWith("weeks/")) {
+      const plan = JSON.parse(raw) as Plan;
+      check(
+        plan.week === key.slice(6) &&
+          plan.deferred &&
+          plan.skipped &&
+          Array.isArray(plan.changes),
+      );
+      unique(plan.items.map((i) => i.taskId));
+      for (const i of plan.items)
+        check(
+          safe(i.taskId) &&
+            safe(i.projectId) &&
+            (!i.day || (validDay(i.day) && week(i.day) === plan.week)) &&
+            typeof i.bigRock === "boolean",
+        );
+      this.weeks.set(plan.week, plan);
     }
     this.raw.set(key, raw);
   }
