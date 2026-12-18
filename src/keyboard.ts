@@ -74,6 +74,12 @@ export function shortcuts(app: App) {
   const help = m.contentEl.createDiv("emos-keys");
   const sections = [
     [
+      "Planning · Kanban",
+      ["W / B", "Week / Big Rock"],
+      ["T / P", "Today / schedule"],
+      ["X", "Complete"],
+    ],
+    [
       "Boards",
       ["↑ ↓ / K J", "Previous / next entry or project"],
       ["Home / End", "First / last"],

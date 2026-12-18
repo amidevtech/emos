@@ -1038,3 +1038,9 @@ assert.equal(s.plan.results(d,d)[0].big,true)
 await s.task(s.active[0],t.title,s.active[0].tasks[0],0)
 assert.equal(s.plan.results(d,d).length,0)
 })
+test("planning a day never changes status or rank",async()=>{
+const {s}=setup(),p=await add(s),t=p.tasks[0]
+await assert.rejects(s.plan.choose(p,t,"2027-W01",{day:"2027-01-01",bigRock:true}))
+await s.plan.choose(p,t,"2026-W53",{day:"2027-01-01",bigRock:true})
+assert.equal(s.active[0].raw,p.raw)
+})

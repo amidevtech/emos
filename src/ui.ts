@@ -5,6 +5,7 @@ import {
   shortcuts,
   toolbarKeys,
 } from "./keyboard";
+import { today } from "./planning";
 import { planningView, planControls, PlanState } from "./planning-view";
 import { outline, splitLog } from "./rapid-log";
 import { recoveryBanner } from "./recovery-ui";
@@ -77,6 +78,7 @@ export function navigation(
 }
 export class Board extends ItemView {
   state = new PlanState();
+  scopeFilter = 0;
   areaId = "*";
   revision = "";
   filter = "";
@@ -227,23 +229,42 @@ export class Board extends ItemView {
         );
     const match = (text: string) =>
       text.toLowerCase().includes(this.filter.toLowerCase());
-    const rev = [this.areaId, s.plan.revision, this.filter].join(":");
+    const rev = [
+      today(),
+      this.scopeFilter,
+      this.areaId,
+      s.plan.revision,
+      this.filter,
+    ].join(":");
     if (rev !== this.revision) {
       this.rows = new WeakMap();
       this.revision = rev;
     }
     if (
       (this.mode === 1 || this.mode === 2) &&
-      (s.plan.areas.length || this.areaId !== "*")
+      (this.mode === 2 || s.plan.areas.length || this.areaId !== "*")
     ) {
       const tools = area.createDiv("emos-tools"),
         v = areaSelect(s, tools, this.areaId, true);
+      if (this.mode === 2) {
+        const f = tools.createEl("select");
+        f.ariaLabel = "Kanban filter";
+        for (const text of ["All", "This week", "Today"])
+          f.createEl("option", { text });
+        f.selectedIndex = this.scopeFilter;
+        f.onchange = () => {
+          this.scopeFilter = f.selectedIndex;
+          this.draw();
+          this.focusFirst();
+        };
+      }
       v.onchange = () => {
         this.areaId = v.value;
         this.draw();
         this.focusFirst();
       };
       btn(tools, "Clear filters", () => {
+        this.scopeFilter = 0;
         this.areaId = "*";
         this.filter = "";
         this.draw();
@@ -530,6 +551,16 @@ export class Board extends ItemView {
       area.createDiv({ text: "No projects in this view." });
       return;
     }
+    const choices = new Map(
+      s.plan.get(week(today())).items.map((i) => [i.taskId, i]),
+    );
+    const matches = (p: Project, t: Task) =>
+      (this.areaId === "*" || s.plan.effective(p, t) === this.areaId) &&
+      (!this.scopeFilter ||
+        (!t.done &&
+          (this.scopeFilter === 1
+            ? choices.has(t.id)
+            : choices.get(t.id)?.day === today())));
     const table = area.createDiv("emos-table");
     const columns = s.columns;
     table.style.setProperty("--emos-columns", String(columns.length));
@@ -538,8 +569,8 @@ export class Board extends ItemView {
       head.createDiv({ text });
     for (const p of list) {
       if (
-        this.areaId !== "*" &&
-        !p.tasks.some((t) => s.plan.effective(p, t) === this.areaId)
+        (this.scopeFilter || this.areaId !== "*") &&
+        !p.tasks.some((t) => matches(p, t))
       )
         continue;
       const cached = this.rows.get(p);
@@ -578,8 +609,7 @@ export class Board extends ItemView {
       }
       const byColumn = new Map<Lane, Task[]>();
       for (const task of p.tasks) {
-        if (this.areaId !== "*" && s.plan.effective(p, task) !== this.areaId)
-          continue;
+        if (!matches(p, task)) continue;
         const id = s.columnFor(task).id;
         const tasks = byColumn.get(id) ?? [];
         tasks.push(task);
@@ -633,14 +663,7 @@ export class Board extends ItemView {
             () => taskDialog(s, p, t),
             "emos-title",
           );
-          if (!t.done)
-            planControls(
-              card,
-              s,
-              p,
-              t,
-              week(new Date().toLocaleDateString("sv-SE")),
-            );
+          if (!t.done) planControls(card, s, p, t, week(today()));
         }
       });
     }

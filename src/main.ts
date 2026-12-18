@@ -1,3 +1,4 @@
+import { today } from "./planning";
 import { keys, shortcuts, toolbarKeys } from "./keyboard";
 import { openInbox, registerInbox, syncInbox } from "./native-inbox";
 import { Plugin, Notice, type View, MarkdownView } from "obsidian";
@@ -200,6 +201,33 @@ export default class Emos extends Plugin {
         callback: () => go(i),
       });
     });
+    let date = today();
+    const tick = () => {
+      if (date !== today()) {
+        date = today();
+        s.emit();
+      }
+    };
+    this.registerInterval(window.setInterval(tick, 30000));
+    this.registerDomEvent(window, "focus", tick);
+    this.addCommand({
+      id: "open-today",
+      name: "Open today",
+      callback: () => void this.show(4, undefined, "Today"),
+    });
+    this.addCommand({
+      id: "plan-selected-task",
+      name: "Plan selected task",
+      checkCallback: (checking) => {
+        const card = this.app.workspace
+          .getActiveViewOfType(Board)
+          ?.contentEl.querySelector<HTMLButtonElement>(
+            "[data-emos-task]:focus-within .emos-plan-open",
+          );
+        if (!checking) card?.click();
+        return !!card;
+      },
+    });
     this.addRibbonIcon("notebook-pen", "Open " + this.manifest.name, () =>
       go(0),
     );
@@ -251,7 +279,7 @@ export default class Emos extends Plugin {
   onunload() {
     this.store.alive = false;
   }
-  async show(i: number, id?: string) {
+  async show(i: number, id?: string, mode = "Week") {
     const w = this.app.workspace,
       type = types[i]!;
     const leaf = w.getLeavesOfType(type)[0] ?? w.getLeaf("tab");
@@ -260,8 +288,14 @@ export default class Emos extends Plugin {
     await w.revealLeaf(leaf);
 
     if (!(leaf.view instanceof Board)) return;
+    if (i === 4) {
+      leaf.view.state.mode = mode;
+      leaf.view.draw();
+    }
     if (id) {
       leaf.view.filter = "";
+      leaf.view.areaId = "*";
+      leaf.view.scopeFilter = 0;
       leaf.view.draw();
       leaf.view.focusProject(id);
     } else leaf.view.focusFirst();

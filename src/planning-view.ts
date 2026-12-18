@@ -1,3 +1,4 @@
+import { field } from "./areas";
 import type { Store } from "./store";
 import { ask, btn, dialog, submit, taskDialog } from "./forms";
 import { keys, moveFocus } from "./keyboard";
@@ -54,7 +55,17 @@ export function planControls(
         p,
         t,
         dest,
-        remove ? null : { day: day || item?.day || "", bigRock },
+        remove
+          ? null
+          : {
+              day:
+                key === "clear"
+                  ? ""
+                  : key === "t" && prev?.day === today()
+                    ? ""
+                    : day || (dest === w ? item?.day : "") || "",
+              bigRock,
+            },
       );
     });
   }
@@ -62,7 +73,37 @@ export function planControls(
   btn(tools, item ? "✓ " + w : "W", wAction).ariaLabel = "Toggle week " + w;
   const star = () => run("b");
   btn(tools, item?.bigRock ? "★" : "☆", star).ariaLabel = "Big Rock";
-  keys(card, { w: wAction, b: star });
+  const now = () => run("t", today());
+  const details = () => {
+    const m = dialog(s.app, t.title),
+      el = m.contentEl;
+    const input = field(el, "Planned day", prev?.day || today(), "date");
+    btn(el, "Set day", () => {
+      if (input.value) {
+        m.close();
+        run("p", input.value);
+      }
+    });
+    if (prev && old) {
+      btn(el, "Leave in " + old.week, () => {
+        m.close();
+        s.action(() =>
+          api.choose(p, t, old.week, { day: "", bigRock: prev.bigRock }),
+        );
+      });
+      btn(el, "Return to backlog", () => {
+        m.close();
+        s.action(async () => {
+          if (await ask(s.app, "Remove week, day and Big Rock?"))
+            await api.choose(p, t, old.week, null);
+        });
+      });
+    }
+    input.focus();
+  };
+  btn(tools, prev?.day || "T", now).ariaLabel = "Toggle today";
+  btn(tools, "P", details, "emos-plan-open").ariaLabel = "Planning details";
+  keys(card, { w: wAction, b: star, t: now, p: details });
 }
 export function planningView(
   root: HTMLElement,
@@ -73,7 +114,8 @@ export function planningView(
   filter: string,
 ) {
   const api = s.plan,
-    w = week(state.day),
+    daily = state.mode === "Today",
+    w = week(daily ? today() : state.day),
     plan = api.get(w),
     projects = s.active,
     items = new Map(plan.items.map((i) => [i.taskId, i]));
@@ -81,12 +123,23 @@ export function planningView(
     v.join(" ").toLowerCase().includes(filter.toLowerCase());
   const el = root.createDiv("emos-plan"),
     bar = el.createDiv("emos-tools");
-  bar.createEl("strong", { text: state.mode + " · " + w });
-  for (const n of [-7, 0, 7])
-    btn(bar, n === 0 ? "Current" : n < 0 ? "‹" : "›", () => {
-      state.day = n ? shift(state.day, n) : monday(today());
-      draw();
-    });
+  for (const mode of ["Week", "Today"])
+    btn(
+      bar,
+      mode,
+      () => {
+        state.mode = mode;
+        draw();
+      },
+      mode === state.mode ? "mod-cta" : "",
+    );
+  bar.createEl("strong", { text: daily ? today() : w });
+  if (!daily)
+    for (const n of [-7, 0, 7])
+      btn(bar, n === 0 ? "Current" : n < 0 ? "‹" : "›", () => {
+        state.day = n ? shift(state.day, n) : monday(today());
+        draw();
+      });
   btn(bar, "Matrix ↗", () => go(1));
   const tasks = projects.flatMap((p) =>
     p.tasks
@@ -94,7 +147,7 @@ export function planningView(
       .map((t) => ({ p, t, id: api.effective(p, t), item: items.get(t.id) })),
   );
   const selected = tasks.filter((x) => x.item);
-  if (!plan.baseline)
+  if (!daily && !plan.baseline)
     btn(bar, "Confirm plan", () =>
       s.action(() => api.save({ ...plan, baseline: plan.items })),
     );
@@ -186,7 +239,7 @@ export function planningView(
       state.area === id ? "mod-cta" : "",
     );
   }
-  if (api.areas.length) {
+  if (api.areas.length && !daily) {
     role("*", "All areas");
     btn(nav, state.decisions ? "Show all" : "Needs decision", () => {
       state.decisions = !state.decisions;
@@ -278,7 +331,7 @@ export function planningView(
     role("", "Unassigned");
   } else nav.hide();
   const title = body.createDiv("emos-tools");
-  if (state.area !== "*") {
+  if (!daily && state.area !== "*") {
     btn(title, "‹ Areas", back);
     title.createEl("strong", { text: api.label(state.area) });
     if (state.area && !selected.some((x) => x.id === state.area)) {
@@ -298,15 +351,33 @@ export function planningView(
       btn(title, "+ " + p.title, () => taskDialog(s, p));
     btn(title, "Inbox ↗", () => go(0));
   }
-  for (const planned of [true, false]) {
+  const byTask = new Map(
+    [...api.weeks.values()]
+      .filter((z) => !z.closed)
+      .flatMap((z) =>
+        z.items.map((i) => [i.taskId, { ...i, w: z.week }] as const),
+      ),
+  );
+  function section(x: (typeof tasks)[number]) {
+    const i = byTask.get(x.t.id);
+    if (i && (i.w < w || (i.day && i.day < (daily ? today() : state.day))))
+      return "Overdue";
+    if (!daily) return x.item ? "This week" : "Backlog";
+    if (i?.day === today()) return "Today";
+    if (x.item?.bigRock && !i?.day) return "Suggested Big Rocks";
+    return x.item ? "This week" : "";
+  }
+  for (const planned of daily
+    ? ["Overdue", "Today", "Suggested Big Rocks", "This week"]
+    : ["Overdue", "This week", "Backlog"]) {
     const list = tasks.filter(
       (x) =>
-        !!x.item === planned &&
-        (state.area === "*" || state.area === x.id) &&
+        section(x) === planned &&
+        (daily || state.area === "*" || state.area === x.id) &&
         match(x.p.title, x.t.title, api.label(x.id)),
     );
     body.createEl("h4", {
-      text: (planned ? "This week" : "Backlog") + " · " + list.length,
+      text: planned + " · " + list.length,
     });
     for (const { p, t, id } of list) {
       const card = body.createDiv("emos-action");
@@ -322,6 +393,8 @@ export function planningView(
           s.columnFor(t).name,
         ].join(" · "),
       });
+      if (planned === "Suggested Big Rocks")
+        main.createDiv({ text: "★ Selected for this week · " + api.label(id) });
       btn(main, t.title, () => taskDialog(s, p, t), "emos-title");
       const done = () => s.action(() => s.task(p, t.title, t, 5));
       btn(card, "✓", done).ariaLabel = "Complete " + t.title;
