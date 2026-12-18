@@ -7,6 +7,9 @@ import { week, type Project, type Task } from "./model";
 import { today, monday, shift, cycle } from "./planning";
 export class PlanState {
   day = monday(today());
+  drill = false;
+  limit = 80;
+  project = "";
   mode = "Week";
   area = "*";
   decisions = false;
@@ -209,6 +212,7 @@ export function planningView(
     plan = api.get(w),
     projects = s.active,
     items = new Map(plan.items.map((i) => [i.taskId, i]));
+  const host = root.parentElement!;
   const match = (...v: string[]) =>
     v.join(" ").toLowerCase().includes(filter.toLowerCase());
   const el = root.createDiv("emos-plan"),
@@ -219,6 +223,8 @@ export function planningView(
       mode,
       () => {
         state.mode = mode;
+        state.project = "";
+        state.drill = false;
         draw();
       },
       mode === state.mode ? "mod-cta" : "",
@@ -231,6 +237,24 @@ export function planningView(
         draw();
       });
   btn(bar, "Matrix ↗", () => go(1));
+  for (const key of s.data.uncertain ?? []) {
+    const [pid, tid] = key.split(":"),
+      p = s.projects.find((x) => x.id === pid),
+      t = p?.tasks.find((x) => x.id === tid);
+    if (p && t)
+      btn(
+        el,
+        "Confirm " +
+          (t.done ? "completion" : "reopening") +
+          " date · " +
+          t.title,
+        () => {
+          const m = dialog(s.app, "Task changed while offline"),
+            day = field(m.contentEl, "Actual date", today(), "date");
+          submit(m, s, "Confirm", () => s.confirmDate(p, t, day.value));
+        },
+      );
+  }
   const reviewing = state.mode === "Review";
   if (reviewing || plan.closed) {
     review(el, s, daily ? monday(today()) : state.day, plan);
@@ -305,8 +329,12 @@ export function planningView(
     const row = el.createDiv("emos-tools");
     btn(row, "Q1 · " + p.title, () => {
       state.area = "*";
+      state.project = p.id;
+      state.mode = "Week";
+      state.day = daily ? monday(today()) : state.day;
+      state.drill = true;
       draw();
-      root
+      host
         .querySelector<HTMLElement>('[data-project="' + p.id + '"] button')
         ?.focus();
     });
@@ -333,9 +361,11 @@ export function planningView(
     nav = layout.createDiv("emos-roles"),
     body = layout.createDiv("emos-agenda");
   const back = () => {
+    state.drill = false;
     layout.removeClass("emos-drill");
     nav.querySelector<HTMLElement>(".mod-cta")?.focus();
   };
+  if (state.drill) layout.addClass("emos-drill");
   keys(body, { Escape: back });
   function role(id: string, name: string, parent: HTMLElement = nav) {
     const row = parent.createDiv();
@@ -345,8 +375,11 @@ export function planningView(
       name,
       () => {
         state.area = id;
+        state.project = "";
+        state.drill = true;
+        state.limit = 80;
         draw();
-        const next = root.querySelector(".emos-layout");
+        const next = host.querySelector(".emos-layout");
         next?.addClass("emos-drill");
         next?.querySelector<HTMLElement>(".emos-agenda button")?.focus();
       },
@@ -443,10 +476,19 @@ export function planningView(
       );
     }
     role("", "Unassigned");
-  } else nav.hide();
+  } else {
+    nav.hide();
+    layout.addClass("emos-drill");
+    if (!api.areas.length) state.area = "*";
+  }
   const title = body.createDiv("emos-tools");
+  if (!daily && api.areas.length) btn(title, "‹ Areas", back);
+  if (state.project)
+    btn(title, "All projects", () => {
+      state.project = "";
+      draw();
+    });
   if (!daily && state.area !== "*") {
-    btn(title, "‹ Areas", back);
     title.createEl("strong", { text: api.label(state.area) });
     if (state.area && !selected.some((x) => x.id === state.area)) {
       if (Object.prototype.hasOwnProperty.call(plan.skipped, state.area))
@@ -478,7 +520,8 @@ export function planningView(
       return "Overdue";
     if (reviewing)
       return x.item ? "This week" : api.waiting(x.t) ? "Waiting" : "";
-    if (!daily) return x.item ? "This week" : "Backlog";
+    if (!daily)
+      return x.item ? "This week" : api.waiting(x.t) ? "Waiting" : "Backlog";
     const booking = api.booking(x.p, x.t);
     if (booking && booking < today()) return "Overdue";
     if (booking === today() || api.due(x.p, x.t) || i?.day === today())
@@ -490,9 +533,10 @@ export function planningView(
     ? ["Overdue", "Today", "Suggested Big Rocks", "This week"]
     : reviewing
       ? ["This week", "Waiting"]
-      : ["Overdue", "This week", "Backlog"]) {
+      : ["Overdue", "This week", "Backlog", "Waiting"]) {
     const list = tasks.filter(
       (x) =>
+        (!state.project || state.project === x.p.id) &&
         section(x) === planned &&
         (daily || state.area === "*" || state.area === x.id) &&
         match(x.p.title, x.t.title, api.label(x.id)),
@@ -500,7 +544,7 @@ export function planningView(
     body.createEl("h4", {
       text: planned + " · " + list.length,
     });
-    for (const { p, t, id } of list) {
+    for (const { p, t, id } of list.slice(0, state.limit)) {
       const card = body.createDiv("emos-action");
       card.dataset.project = p.id;
       card.dataset.emosTask = t.id || p.id + ":" + t.line;
@@ -538,5 +582,14 @@ export function planningView(
       }
       planControls(card, s, p, t, w);
     }
+    if (list.length > state.limit)
+      btn(body, "Show more · " + (list.length - state.limit), () => {
+        const t = list[state.limit]!.t;
+        state.limit += 80;
+        draw();
+        host
+          .querySelector<HTMLElement>('[data-emos-task="' + t.id + '"] button')
+          ?.focus();
+      });
   }
 }

@@ -7,7 +7,7 @@ import {
   type InboxIndex,
 } from "./inbox";
 import { outline, taskInput } from "./rapid-log";
-import { Planning } from "./planning";
+import { validDay, today, Planning } from "./planning";
 import { Repository } from "./repository";
 import {
   resumeJournal,
@@ -63,6 +63,8 @@ export type Data = {
   migration?: string;
   backup?: string;
   areaBackup?: string;
+  observed?: Record<string, boolean>;
+  uncertain?: string[];
 };
 export function validate(c: Config) {
   const names = new Set([todo.name.toLowerCase(), done.name.toLowerCase()]);
@@ -171,6 +173,40 @@ export class Store extends Repository {
       (path.startsWith(this.c.projects + "/") && path.endsWith(".md"))
     );
   }
+  private observe(p: Project, offline: boolean) {
+    const observed = (this.data.observed ??= {}),
+      uncertain = new Set(this.data.uncertain);
+    let changed = false;
+    for (const t of p.tasks) {
+      if (!t.id) continue;
+      const key = p.id + ":" + t.id,
+        prior = observed[key];
+      if (prior === t.done) continue;
+      if (offline && typeof prior === "boolean") uncertain.add(key);
+      else uncertain.delete(key);
+      observed[key] = t.done;
+      changed = true;
+    }
+    if (changed) this.data.uncertain = [...uncertain];
+    return changed;
+  }
+  async confirmDate(p: Project, t: Task, day: string) {
+    this.guard(p);
+    const key = p.id + ":" + t.id;
+    check(
+      this.data.uncertain?.includes(key) &&
+        p.tasks.includes(t) &&
+        validDay(day) &&
+        day <= today(),
+      "Check date and task",
+    );
+    const old = {
+      ...p,
+      tasks: p.tasks.map((x) => (x === t ? { ...x, done: !x.done } : x)),
+    };
+    const writes = this.plan.completionWrites(old, p, day + stamp().slice(10));
+    await this.start({ operation: uid(), writes, confirmed: key });
+  }
   private lastInbox: string | null | undefined;
   async refresh(path: string) {
     if (!this.relevant(path)) return;
@@ -217,11 +253,16 @@ export class Store extends Repository {
       this.files.set(path, p);
       if (old && old.id === p.id && this.ready) {
         try {
-          await this.plan.record(old, p);
+          if (!this.data.pending) {
+            const writes = this.plan.completionWrites(old, p);
+            if (writes.length) await this.start({ operation: uid(), writes });
+          }
         } catch (e) {
           this.errors.set(path, "Could not record completion: " + String(e));
         }
       }
+      if (this.ready && this.observe(p, false) && !this.data.pending)
+        await this.save();
       if (old && old.id === p.id && justFinished(old, p) && this.alive)
         this.finish(p);
     } catch (e) {
@@ -269,6 +310,16 @@ export class Store extends Repository {
       if (this.plan.matches(f.path)) paths.push(f.path);
     for (let i = 0; i < paths.length; i += 20)
       await Promise.all(paths.slice(i, i + 20).map((p) => this.refresh(p)));
+    let changed = false;
+    for (const p of this.projects)
+      if (
+        this.observe(
+          p,
+          !this.data.pending?.writes.some((w) => w.path === p.path),
+        )
+      )
+        changed = true;
+    if (changed) await this.save();
     this.ready = true;
     await this.organize();
     this.emit();
@@ -478,13 +529,31 @@ export class Store extends Repository {
       lane === done.id ? t?.lane : lane,
       lane === done.id,
     );
-    await this.update(
-      p,
-      linesOf(p.raw, (l) => {
-        if (t) l[t.line] = row;
-        else l.splice(p.last, 0, row);
-      }),
-    );
+    const after = linesOf(p.raw, (l) => {
+      if (t) l[t.line] = row;
+      else l.splice(p.last, 0, row);
+    });
+    if (t && t.done !== (lane === done.id)) {
+      this.guard(p);
+      const next = this.decode(p.path, after);
+      const old = t.id
+        ? p
+        : {
+            ...p,
+            tasks: p.tasks.map((x) =>
+              x === t
+                ? { ...x, id: next.tasks.find((y) => y.line === t.line)!.id }
+                : x,
+            ),
+          };
+      await this.start({
+        operation: uid(),
+        writes: [
+          { path: p.path, before: p.raw, after },
+          ...this.plan.completionWrites(old, next),
+        ],
+      });
+    } else await this.update(p, after);
   }
   async move(p: Project, q: number, index: number) {
     this.guard(p);

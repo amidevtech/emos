@@ -1,4 +1,4 @@
-import { area, template, today, shift, monday, type Area } from "./planning";
+import { cycle, area, template, today, shift, type Area } from "./planning";
 import { ask, btn, dialog, submit, select, areaSelect } from "./forms";
 import { check, uid, type Project } from "./model";
 import type { Store, Write } from "./store";
@@ -67,7 +67,7 @@ export function areaSettings(el: HTMLElement, s: Store) {
         "Goal effective from",
         old
           ? g.period
-            ? shift(monday(today()), g.period)
+            ? shift(cycle(a, today()).end, 1)
             : shift(today().slice(0, 8) + "01", 32).slice(0, 8) + "01"
           : g.from,
         "date",
@@ -188,7 +188,12 @@ export function areaSettings(el: HTMLElement, s: Store) {
                 a.name +
                 "? Keep links to " +
                 n +
-                " active projects. Use Assign projects to reassign first.",
+                " active projects and " +
+                [...s.plan.weeks.values()]
+                  .filter((w) => !w.closed)
+                  .flatMap((w) => w.items)
+                  .filter((i) => i.areaAtSelection === a.id).length +
+                " planned tasks. Use Assign projects to reassign first.",
             ))
           )
             await save(

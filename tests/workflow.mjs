@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export { MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -1082,4 +1082,38 @@ await s.plan.save({...s.plan.get(w),closed:M.stamp(),report})
 await s.task(s.active[0],t.title,s.active[0].tasks[0],0)
 assert.equal(M.scores(s.plan,day)[0].total,1)
 await assert.rejects(s.plan.save(s.plan.get(w)))
+})
+test("planning restart on a vault copy, confirming offline completion and rebuilding without local data", async()=>{
+const {s,files}=setup(),p=await add(s),t=p.tasks[0],w=week(M.today())
+await s.plan.saveAreas(M.template())
+await s.plan.choose(p,t,w,{day:M.today(),bigRock:true})
+const copy=new Map(files)
+const file=Object.assign(new M.TFile(),{path:p.path,extension:"md",name:"project.md"})
+s.vault.getFolderByPath=path=>path===defaults.projects?{children:[file]}:null
+s.vault.getFiles=()=>Array.from(files.keys(),path=>({path}))
+s.organize=async()=>{}
+await s.rebuild()
+assert.deepEqual(files,copy)
+assert.equal(s.plan.areas.length,8)
+assert.equal(s.plan.get(w).items[0].taskId,t.id)
+files.set(p.path,p.raw.replace("- [ ]","- [x]"))
+await s.rebuild()
+assert.equal(s.data.uncertain.length,1)
+assert.equal(s.plan.events.size,0)
+const next=s.active[0]
+await s.confirmDate(next,next.tasks[0],M.today())
+assert.equal(s.data.uncertain.length,0)
+delete s.data.observed
+await s.rebuild()
+assert.equal(s.plan.results(M.today(),M.today()).length,1)
+assert.equal(s.data.uncertain.length,0)
+})
+test("completion event failure is recoverable after checkbox write",async()=>{
+const {s,files}=setup(),p=await add(s),t=p.tasks[0],create=s.vault.create
+s.vault.create=(path,v)=>{if(path.includes("/events/"))throw Error("disk");create(path,v)}
+await assert.rejects(s.task(p,t.title,t,5))
+assert.ok(files.get(p.path).includes("[x]"))
+s.vault.create=create
+await s.resume();await s.resume()
+assert.equal(s.plan.results(M.today(),M.today()).length,1)
 })

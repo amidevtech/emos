@@ -4,6 +4,7 @@ import type { Store, Write } from "./store";
 
 export type Journal = {
   operation?: string;
+  confirmed?: string;
   weeklyItem?: string;
   noteProject?: string;
   sourceHash?: string;
@@ -222,6 +223,8 @@ export async function resumeJournal(s: Store, retry = true) {
     );
   }
   await finishTransfer(s, j);
+  if (j.confirmed)
+    s.data.uncertain = s.data.uncertain?.filter((x) => x !== j.confirmed);
   await s.clear();
 }
 export async function confirmExisting(s: Store, current: string) {

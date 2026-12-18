@@ -301,6 +301,7 @@ export default class Emos extends Plugin {
       leaf.view.filter = "";
       leaf.view.areaId = "*";
       leaf.view.scopeFilter = 0;
+      leaf.view.person = "";
       leaf.view.draw();
       leaf.view.focusProject(id);
     } else leaf.view.focusFirst();

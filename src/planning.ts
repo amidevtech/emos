@@ -199,10 +199,10 @@ export class Planning {
       }
     return [...last.values()];
   }
-  async record(old: Project, p: Project) {
+  completionWrites(old: Project, p: Project, at = stamp()) {
+    const writes: Write[] = [];
     const before = new Map(old.tasks.map((t) => [t.id, t.done]));
-    const at = stamp(),
-      w = week(at),
+    const w = week(at),
       events = [...(this.events.get(w) ?? [])];
     const n = events.length;
     for (const t of p.tasks) {
@@ -233,10 +233,9 @@ export class Planning {
         changed = true;
       }
     }
-    if (changed)
-      await this.s.write(this.write("tasks/" + p.id, { tasks: details }));
-    if (events.length !== n)
-      await this.s.write(this.write("events/" + w, { events }));
+    if (changed) writes.push(this.write("tasks/" + p.id, { tasks: details }));
+    if (events.length !== n) writes.push(this.write("events/" + w, { events }));
+    return writes;
   }
   weeks = new Map<string, Plan>();
   get(w: string): Plan {
@@ -257,10 +256,19 @@ export class Planning {
       writes: [this.write("weeks/" + plan.week, plan)],
     });
   }
+  private index?: Map<string, Plan[]>;
   find(id: string) {
-    return [...this.weeks.values()].filter(
-      (x) => !x.closed && x.items.some((i) => i.taskId === id),
-    );
+    if (!this.index) {
+      this.index = new Map();
+      for (const x of this.weeks.values())
+        if (!x.closed)
+          for (const i of x.items) {
+            const plans = this.index.get(i.taskId) ?? [];
+            plans.push(x);
+            this.index.set(i.taskId, plans);
+          }
+    }
+    return this.index.get(id) ?? [];
   }
   async choose(
     p: Project,
@@ -322,13 +330,15 @@ export class Planning {
   }
   ingest(path: string, raw: string | null) {
     const key = path.slice(this.s.c.planning.length + 1, -5);
+    if (raw !== null && raw === this.raw.get(key)) return;
+    this.index = undefined;
     this.revision++;
     if (raw === null) {
       this.raw.delete(key);
       if (key.startsWith("events/")) this.events.delete(key.slice(7));
       if (key.startsWith("weeks/")) this.weeks.delete(key.slice(6));
       if (key === "areas") this.areas = [];
-      this.details.delete(key.slice(6));
+      if (key.startsWith("tasks/")) this.details.delete(key.slice(6));
       return;
     }
     const d = JSON.parse(raw) as {
