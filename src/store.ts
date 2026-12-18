@@ -209,6 +209,13 @@ export class Store extends Repository {
       if (old?.raw === raw) return;
       const p = this.decode(path, raw);
       this.files.set(path, p);
+      if (old && old.id === p.id && this.ready) {
+        try {
+          await this.plan.record(old, p);
+        } catch (e) {
+          this.errors.set(path, "Could not record completion: " + String(e));
+        }
+      }
       if (old && old.id === p.id && justFinished(old, p) && this.alive)
         this.finish(p);
     } catch (e) {

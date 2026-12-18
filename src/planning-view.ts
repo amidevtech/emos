@@ -2,7 +2,7 @@ import type { Store } from "./store";
 import { ask, btn, dialog, submit, taskDialog } from "./forms";
 import { keys, moveFocus } from "./keyboard";
 import { week, type Project, type Task } from "./model";
-import { today, monday, shift } from "./planning";
+import { today, monday, shift, cycle } from "./planning";
 export class PlanState {
   day = monday(today());
   mode = "Week";
@@ -49,6 +49,7 @@ export function planControls(
           return;
         if (bigRock) bigRock = await ask(s.app, "Keep Big Rock?");
       }
+      if (key === "b") bigRock = !item?.bigRock;
       await api.choose(
         p,
         t,
@@ -59,7 +60,9 @@ export function planControls(
   }
   const wAction = () => run("w");
   btn(tools, item ? "✓ " + w : "W", wAction).ariaLabel = "Toggle week " + w;
-  keys(card, { w: wAction });
+  const star = () => run("b");
+  btn(tools, item?.bigRock ? "★" : "☆", star).ariaLabel = "Big Rock";
+  keys(card, { w: wAction, b: star });
 }
 export function planningView(
   root: HTMLElement,
@@ -91,6 +94,19 @@ export function planningView(
       .map((t) => ({ p, t, id: api.effective(p, t), item: items.get(t.id) })),
   );
   const selected = tasks.filter((x) => x.item);
+  if (!plan.baseline)
+    btn(bar, "Confirm plan", () =>
+      s.action(() => api.save({ ...plan, baseline: plan.items })),
+    );
+  const rocks = selected.filter((x) => x.item?.bigRock);
+  el.createDiv({
+    text:
+      rocks.length +
+      " Big Rocks · " +
+      (selected.length - rocks.length) +
+      " ordinary" +
+      (selected.some((x) => x.p.q === 1) ? "" : " · No Q2 planned"),
+  });
   const urgent = projects.filter(
     (p) =>
       p.q === 0 &&
@@ -203,11 +219,59 @@ export function planningView(
         group.createEl("summary", { text: a.group || "Areas" });
         groups.set(a.group, group);
       }
+      const ranges = [cycle(a, state.day)],
+        end = cycle(a, shift(state.day, 6));
+      if (end.start !== ranges[0]!.start) ranges.push(end);
+      const last = api
+        .results(a.since, today())
+        .filter((e) => e.area === a.id && e.big)
+        .at(-1);
+      const base = last?.at.slice(0, 10) || a.since;
+      const progress = ranges
+        .map((r) => {
+          const done = api
+            .results(r.start, r.end)
+            .filter((e) => e.big && e.area === a.id).length;
+          const open = rocks.filter(
+            (x) =>
+              x.id === a.id &&
+              (ranges.length === 1 ||
+                (x.item!.day >= r.start && x.item!.day <= r.end)),
+          ).length;
+          return (
+            (ranges.length > 1 ? r.start + " " : "") +
+            "★ " +
+            done +
+            " done + " +
+            open +
+            " open" +
+            (r.count
+              ? " / " +
+                r.count +
+                " · " +
+                Math.max(0, r.count - done - open) +
+                " left"
+              : "")
+          );
+        })
+        .join(" · ");
       role(
         a.id,
         a.name +
           " · " +
-          (pause ? "Paused" : skip ? "Skipped" : count || "Undecided"),
+          (pause ? "Paused" : skip ? "Skipped" : count || "Undecided") +
+          " · " +
+          progress +
+          (ranges.length > 1 ? " · Set day" : "") +
+          " · " +
+          (last ? "Last ★ " : "Tracking since ") +
+          base +
+          (!pause && a.stale && shift(base, a.stale) <= today()
+            ? " · Needs attention"
+            : "") +
+          (count > selected.length / 2
+            ? " · " + count + "/" + selected.length + " of plan"
+            : ""),
         groups.get(a.group),
       );
     }

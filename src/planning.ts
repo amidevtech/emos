@@ -125,12 +125,86 @@ export type Plan = {
   baseline?: Item[];
   closed?: string;
 };
+export type Result = {
+  id: string;
+  task: string;
+  project: string;
+  title: string;
+  area: string;
+  label: string;
+  q: number;
+  at: string;
+  planned: string;
+  big: boolean;
+  done: boolean;
+};
+export function cycle(a: Area, d: string) {
+  const g = a.goals.filter((x) => x.from <= d).at(-1);
+  const period = g?.period ?? 7;
+  const start =
+    period === 0
+      ? d.slice(0, 8) + "01"
+      : period === 7
+        ? monday(d)
+        : shift(
+            g!.anchor,
+            14 *
+              Math.floor((Date.parse(d) - Date.parse(g!.anchor)) / 1209600000),
+          );
+  const end = period
+    ? shift(start, period - 1)
+    : shift(shift(start, 32).slice(0, 8) + "01", -1);
+  return { start, end, count: g?.count ?? 0 };
+}
 export class Planning {
   constructor(public s: Store) {}
   raw = new Map<string, string>();
   details = new Map<string, Details>();
   areas: Area[] = [];
   revision = 0;
+  events = new Map<string, Result[]>();
+  results(start: string, end: string) {
+    const last = new Map<string, Result>();
+    for (const [, events] of [...this.events].sort(([x], [y]) =>
+      x.localeCompare(y),
+    ))
+      for (const e of events) {
+        const date = e.at.slice(0, 10);
+        if (date < start) continue;
+        if (date > end && this.get(week(end)).closed) continue;
+        if (!e.done) last.delete(e.task);
+        else if (date <= end) last.set(e.task, e);
+      }
+    return [...last.values()];
+  }
+  async record(old: Project, p: Project) {
+    const before = new Map(old.tasks.map((t) => [t.id, t.done]));
+    const at = stamp(),
+      w = week(at),
+      events = [...(this.events.get(w) ?? [])];
+    const n = events.length;
+    for (const t of p.tasks) {
+      if (!t.id || !before.has(t.id) || before.get(t.id) === t.done) continue;
+      const area = this.effective(p, t),
+        plan = this.find(t.id)[0],
+        item = plan?.items.find((i) => i.taskId === t.id);
+      events.push({
+        id: uid(),
+        task: t.id,
+        project: p.id,
+        title: t.title,
+        area,
+        label: this.label(area),
+        q: p.q,
+        at,
+        planned: plan?.week ?? "",
+        big: !!item?.bigRock,
+        done: t.done,
+      });
+    }
+    if (events.length !== n)
+      await this.s.write(this.write("events/" + w, { events }));
+  }
   weeks = new Map<string, Plan>();
   get(w: string): Plan {
     return (
@@ -218,6 +292,7 @@ export class Planning {
     this.revision++;
     if (raw === null) {
       this.raw.delete(key);
+      if (key.startsWith("events/")) this.events.delete(key.slice(7));
       if (key.startsWith("weeks/")) this.weeks.delete(key.slice(6));
       if (key === "areas") this.areas = [];
       this.details.delete(key.slice(6));
@@ -225,6 +300,7 @@ export class Planning {
     }
     const d = JSON.parse(raw) as {
       schema: number;
+      events: Result[];
       areas: Area[];
       tasks: Details;
     };
@@ -255,6 +331,17 @@ export class Planning {
             typeof i.bigRock === "boolean",
         );
       this.weeks.set(plan.week, plan);
+    }
+    if (key.startsWith("events/")) {
+      unique(d.events.map((e) => e.id));
+      for (const e of d.events)
+        check(
+          safe(e.task) &&
+            safe(e.project) &&
+            validDay(e.at.slice(0, 10)) &&
+            week(e.at) === key.slice(7),
+        );
+      this.events.set(key.slice(7), d.events);
     }
     this.raw.set(key, raw);
   }
