@@ -1028,7 +1028,7 @@ assert.equal(s.plan.find(t.id).length,1)
 assert.equal(s.plan.get("2026-W53").changes.length,1)
 })
 test("periods and completion snapshots",async()=>{
-const a=M.area("Sec","","",1,14);a.goals=[{anchor:"2026-12-28",from:"2026-12-28",count:1,period:14}]
+const a=M.area("Sec","",1,14);a.goals=[{anchor:"2026-12-28",from:"2026-12-28",count:1,period:14}]
 assert.equal(M.cycle(a,"2027-01-03").end,"2027-01-10")
 a.goals[0].period=0;assert.equal(M.cycle(a,"2027-02-01").end,"2027-02-28")
 const {s}=setup(),p=await add(s),t=p.tasks[0],d=M.today()
@@ -1152,3 +1152,18 @@ assert.deepEqual(s.active.map(p=>[p.id,p.rank,p.q]),before)
 await s.plan.saveAreas(areas.map(a=>({...a,name:"New "+a.name})))
 assert.equal(M.scores(s.plan,start).find(x=>x.id===areas[4].id).name,"Security Leader")
 })
+test("legacy area groups disappear on save without changing IDs or order", async () => {
+  const { s, files } = setup();
+  const areas = [M.area("Security"), M.area("Delivery")];
+  const path = s.plan.path("areas");
+  files.set(path, JSON.stringify({
+    schema: 1,
+    areas: areas.map(a => ({ ...a, group: "Old group" })),
+  }));
+  const original = files.get(path);
+  await s.refresh(path);
+  assert.deepEqual(s.plan.areas, areas);
+  assert.equal(files.get(path), original);
+  await s.plan.saveAreas(s.plan.areas);
+  assert.deepEqual(JSON.parse(files.get(path)).areas, areas);
+});

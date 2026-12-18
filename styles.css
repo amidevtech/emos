@@ -588,11 +588,6 @@
   width: 100%;
   overflow-wrap: anywhere;
 }
-.emos-roles summary {
-  cursor: pointer;
-  color: var(--text-muted);
-  padding: 10px 0;
-}
 .emos-agenda {
   flex: 1;
   min-width: 0;
@@ -948,16 +943,6 @@
 }
 .emos-plan .emos-layout {
   gap: 22px;
-}
-.emos-roles details[open] {
-  display: grid;
-  gap: 6px;
-}
-.emos-roles details > div + div {
-  margin-top: 6px;
-}
-.emos-roles summary {
-  font-weight: 600;
 }
 .emos-root .emos-roles button.emos-role-card {
   display: grid;

@@ -56,7 +56,7 @@ export function areaSettings(parent: HTMLElement, s: Store) {
     search = field(bar, "Find area", "", "search"),
     rows = el.createDiv("emos-area-list"),
     footer = el.createDiv("emos-tools");
-  search.placeholder = "Name, abbreviation or group";
+  search.placeholder = "Name or abbreviation";
 
   const edit = (old?: Area) => {
     const a = old ?? area(""),
@@ -64,9 +64,7 @@ export function areaSettings(parent: HTMLElement, s: Store) {
       m = dialog(s.app, old ? "Edit area" : "New area"),
       body = m.contentEl;
     const name = field(body, "Area name", a.name),
-      identity = body.createDiv("emos-pair"),
-      code = field(identity, "Abbreviation", a.code),
-      group = field(identity, "Group", a.group);
+      code = field(body, "Abbreviation", a.code);
     body.createEl("strong", { text: "Key task goal" });
     body.createEl("small", {
       text: "Set a target for key tasks. Use 0 for no minimum.",
@@ -95,7 +93,6 @@ export function areaSettings(parent: HTMLElement, s: Store) {
       stale = field(alerts, "Days without progress", String(a.stale), "number");
     caption(period, "Goal period");
     name.placeholder = "Project or responsibility";
-    group.placeholder = "Optional";
     code.placeholder = "Optional";
     body.createEl("small", {
       text: "Set days without progress to 0 to turn off warnings.",
@@ -105,7 +102,6 @@ export function areaSettings(parent: HTMLElement, s: Store) {
         ...a,
         name: name.value.trim(),
         code: code.value.trim(),
-        group: group.value.trim(),
         pause: pause.value,
         stale: Number(stale.value),
       };
@@ -144,8 +140,6 @@ export function areaSettings(parent: HTMLElement, s: Store) {
               items
                 .map(
                   (x) =>
-                    x.group +
-                    " · " +
                     x.name +
                     " · " +
                     x.code +
@@ -164,8 +158,8 @@ export function areaSettings(parent: HTMLElement, s: Store) {
       });
     });
   preview("Preview starter roles", () => [
-    area("Project A", "PA", "Projects"),
-    area("Responsibility B", "RB", "Responsibilities"),
+    area("Project A", "PA"),
+    area("Responsibility B", "RB"),
   ]);
   preview("Preview Dev template", template);
   btn(bar, "Assign projects", () => assignAreas(s));
@@ -191,7 +185,7 @@ export function areaSettings(parent: HTMLElement, s: Store) {
     const list = s.plan.areas;
     list.forEach((a, i) => {
       if (
-        ![a.name, a.code, a.group]
+        ![a.name, a.code]
           .join(" ")
           .toLowerCase()
           .includes(search.value.toLowerCase())
@@ -209,7 +203,6 @@ export function areaSettings(parent: HTMLElement, s: Store) {
       const g = cycle(a, today());
       description.createEl("small", {
         text: [
-          a.group,
           a.archived
             ? "Archived"
             : a.pause >= today()

@@ -13,7 +13,6 @@ export class PlanState {
   mode = "Week";
   area = "*";
   decisions = false;
-  collapsed = new Set<string>();
 }
 export function planControls(
   card: HTMLElement,
@@ -437,8 +436,8 @@ export function planningView(
   };
   if (state.drill || reviewing) layout.addClass("emos-drill");
   keys(body, { Escape: back });
-  function role(id: string, name: string, parent: HTMLElement = nav) {
-    const row = parent.createDiv();
+  function role(id: string, name: string) {
+    const row = nav.createDiv();
     row.dataset.emosId = "role-" + id;
     return btn(
       row,
@@ -467,13 +466,12 @@ export function planningView(
       draw();
     });
     const outstanding = api.openRocks();
-    const groups = new Map<string, HTMLElement>();
     for (const a of api.areas) {
       const count = selected.filter((x) => x.id === a.id).length,
         skip = Object.prototype.hasOwnProperty.call(plan.skipped, a.id),
         pause = a.pause >= state.day;
       if (
-        !match(a.name, a.group, a.code) &&
+        !match(a.name, a.code) &&
         !tasks.some((x) => x.id === a.id && match(x.t.title, x.p.title))
       )
         continue;
@@ -482,18 +480,6 @@ export function planningView(
         (state.decisions && (skip || pause || count))
       )
         continue;
-      if (!groups.has(a.group)) {
-        const group = nav.createEl("details");
-        group.open = !state.collapsed.has(a.group);
-        group.ontoggle = () => {
-          if (group.isConnected) {
-            if (group.open) state.collapsed.delete(a.group);
-            else state.collapsed.add(a.group);
-          }
-        };
-        group.createEl("summary", { text: a.group || "Areas" });
-        groups.set(a.group, group);
-      }
       const ranges = [cycle(a, state.day)],
         end = cycle(a, shift(state.day, 6));
       if (end.start !== ranges[0]!.start) ranges.push(end);
@@ -527,7 +513,7 @@ export function planningView(
           );
         })
         .join(" · ");
-      const button = role(a.id, "", groups.get(a.group));
+      const button = role(a.id, "");
       button.addClass("emos-role-card");
       const heading = button.createSpan({ cls: "emos-role-heading" });
       heading.createEl("strong", { text: a.name });

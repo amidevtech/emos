@@ -28,7 +28,6 @@ export type Area = {
   id: string;
   name: string;
   code: string;
-  group: string;
   goals: Goal[];
   since: string;
   pause: string;
@@ -57,17 +56,10 @@ function validateDetail(d: Detail) {
   );
   check(!d.url || /^https:\/\/[^/\s]+/i.test(d.url), "Use an HTTPS event link");
 }
-export const area = (
-  name: string,
-  code = "",
-  group = "",
-  count = 0,
-  period = 7,
-): Area => ({
+export const area = (name: string, code = "", count = 0, period = 7): Area => ({
   id: uid(),
   name,
   code,
-  group,
   since: today(),
   pause: "",
   stale: 0,
@@ -75,14 +67,14 @@ export const area = (
 });
 export function template() {
   return [
-    area("FCM", "FCM", "Delivery", 2),
-    area("OMTC Migracja do FCM", "OMTC", "Delivery", 1),
-    area("PT-Link", "PTL", "Delivery", 1, 14),
-    area("CRA", "CRA", "Delivery", 1),
-    area("Security Leader", "SEC", "Leadership", 1),
-    area("RTE", "RTE", "Leadership", 1, 14),
-    area("People Leadership", "PPL", "Leadership", 2),
-    area("Personal Development", "DEV", "Growth", 1, 14),
+    area("FCM", "FCM", 2),
+    area("OMTC Migracja do FCM", "OMTC", 1),
+    area("PT-Link", "PTL", 1, 14),
+    area("CRA", "CRA", 1),
+    area("Security Leader", "SEC", 1),
+    area("RTE", "RTE", 1, 14),
+    area("People Leadership", "PPL", 2),
+    area("Personal Development", "DEV", 1, 14),
   ];
 }
 const safe = (v: string) => typeof v === "string" && /^[\w-]+$/.test(v);
@@ -100,7 +92,6 @@ export function validateAreas(list: Area[]) {
     check(
       safe(a.id) &&
         a.name.trim() &&
-        typeof a.group === "string" &&
         validDay(a.since) &&
         (!a.pause || validDay(a.pause)) &&
         Number.isSafeInteger(a.stale) &&
@@ -402,7 +393,12 @@ export class Planning {
     check(d.schema === 1, "Unsupported planning schema");
     if (key === "areas") {
       validateAreas(d.areas);
-      this.areas = d.areas;
+      // Older files may still contain the removed group field.
+      this.areas = d.areas.map((area: Area & { group?: string }) => {
+        const current = { ...area };
+        delete current.group;
+        return current;
+      });
     }
     if (key.startsWith("tasks/")) {
       for (const [id, v] of Object.entries(d.tasks)) {
