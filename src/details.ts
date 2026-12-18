@@ -6,7 +6,7 @@ import {
   type ViewStateResult,
 } from "obsidian";
 import { btn, closing, open, taskDialog } from "./forms";
-import { groups, labels } from "./model";
+import { groups } from "./model";
 import type { Store } from "./store";
 
 export const detailType = "emos-project";
@@ -114,7 +114,7 @@ export class Details extends ItemView {
     );
     el.createEl("h4", { text: "Tasks" });
     for (const task of p.tasks) {
-      const text = labels[task.done ? 5 : task.lane] + " · " + task.title;
+      const text = this.s.columnFor(task).name + " · " + task.title;
       if (p.closed) el.createDiv({ text });
       else btn(el, text, () => taskDialog(this.s, p, task), "emos-detail-task");
     }

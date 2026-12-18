@@ -126,8 +126,9 @@
 }
 .emos-row {
   display: grid;
-  grid-template-columns: 200px repeat(6, minmax(135px, 1fr));
-  min-width: 1010px;
+  grid-template-columns: 200px repeat(var(--emos-columns), minmax(135px, 1fr));
+  min-width: calc(200px + 135px * var(--emos-columns));
+  overflow-wrap: anywhere;
 }
 .emos-row > div {
   padding: 10px;
@@ -275,4 +276,19 @@
 .emos-empty {
   color: var(--text-muted);
   padding: 10px 0;
+}
+
+.emos-column-settings .setting-item-info {
+  display: none;
+}
+.emos-column-settings .setting-item-control {
+  flex: 1;
+}
+.emos-column-settings input {
+  flex: 1;
+  min-width: 0;
+}
+.emos-column-settings input:disabled {
+  color: var(--text-muted);
+  opacity: 0.6;
 }

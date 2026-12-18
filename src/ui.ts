@@ -3,9 +3,11 @@ import { recoveryBanner } from "./recovery-ui";
 import { ItemView, WorkspaceLeaf } from "obsidian";
 import {
   groups,
-  labels,
+  done as doneColumn,
   week,
   complete,
+  type Lane,
+  type Task,
   type Entry,
   type Project,
 } from "./model";
@@ -274,8 +276,11 @@ export class Board extends ItemView {
           }, 400);
       };
       card.ondblclick = (event) => {
-        if (event.target instanceof Element &&
-          event.target.closest("button:not(.emos-title), .emos-handle")) return;
+        if (
+          event.target instanceof Element &&
+          event.target.closest("button:not(.emos-title), .emos-handle")
+        )
+          return;
         window.clearTimeout(pending);
         inspect();
       };
@@ -342,8 +347,11 @@ export class Board extends ItemView {
       return;
     }
     const table = area.createDiv("emos-table");
+    const columns = s.columns;
+    table.style.setProperty("--emos-columns", String(columns.length));
     const head = table.createDiv("emos-row emos-head");
-    for (const text of ["Topics", ...labels]) head.createDiv({ text });
+    for (const text of ["Topics", ...columns.map((c) => c.name)])
+      head.createDiv({ text });
     for (const p of list) {
       const cached = this.rows.get(p);
       if (cached) {
@@ -368,7 +376,14 @@ export class Board extends ItemView {
         );
         btn(topic, "Matrix ↗", () => this.go(1, p.id));
       }
-      labels.forEach((name, i) => {
+      const byColumn = new Map<Lane, Task[]>();
+      for (const task of p.tasks) {
+        const id = s.columnFor(task).id;
+        const tasks = byColumn.get(id) ?? [];
+        tasks.push(task);
+        byColumn.set(id, tasks);
+      }
+      columns.forEach(({ name, id }) => {
         const cell = row.createDiv("emos-cell");
         cell.dataset.label = name;
         if (!p.closed)
@@ -376,9 +391,9 @@ export class Board extends ItemView {
             cell,
             s,
             (d) => d.p === p && !!d.t,
-            (d) => s.action(() => s.task(p, d.t!.title, d.t, i)),
+            (d) => s.action(() => s.task(p, d.t!.title, d.t, id)),
           );
-        for (const t of p.tasks.filter((x) => (x.done ? 5 : x.lane) === i)) {
+        for (const t of byColumn.get(id) ?? []) {
           const card = cell.createDiv("emos-task");
           if (p.closed) {
             card.setText(t.title);
@@ -391,7 +406,9 @@ export class Board extends ItemView {
           cb.ariaLabel = "Complete " + t.title;
           cb.onchange = () => {
             cb.checked = t.done;
-            s.action(() => s.task(p, t.title, t, t.done ? t.lane : 5));
+            s.action(() =>
+              s.task(p, t.title, t, t.done ? t.lane : doneColumn.id),
+            );
           };
           btn(
             card,

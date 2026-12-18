@@ -8,14 +8,22 @@ export const lanes = [
   "pending",
   "done",
 ];
-export const labels = [
-  "TODO",
-  "Delegated",
-  "Calendar",
-  "Doing",
-  "Pending",
-  "Done",
-];
+const labels = ["TODO", "Delegated", "Calendar", "Doing", "Pending", "Done"];
+// Built-in IDs match the original Markdown tag indices, independent of display order.
+export type Lane = number | string;
+export type Column = { id: Lane; name: string };
+export const todo = { id: 0, name: labels[0]! };
+export const done = { id: 5, name: labels[5]! };
+export const defaultColumns: Column[] = labels.slice(1, 5).map((name, i) => ({
+  id: i + 1,
+  name,
+}));
+const customLane = /^column-[a-f0-9]{32}$/;
+export function isMiddleLane(id: Lane) {
+  return typeof id === "string"
+    ? customLane.test(id)
+    : Number.isInteger(id) && id > 0 && id < done.id;
+}
 export const uid = () => crypto.randomUUID() as string;
 export function check(
   value: unknown,
@@ -109,7 +117,7 @@ export const start = "<!-- emos:tasks v=1 -->",
 export type Task = {
   id: string;
   title: string;
-  lane: number;
+  lane: Lane;
   done: boolean;
   line: number;
 };
@@ -127,9 +135,14 @@ export type Project = {
   first: number;
   last: number;
 };
-export function taskLine(title: string, id = uid(), lane = 0, done = false) {
+export function taskLine(
+  title: string,
+  id = uid(),
+  lane: Lane = 0,
+  done = false,
+) {
   check(
-    title.trim() && !/[\r\n]/.test(title) && lane >= 0 && lane < 5,
+    title.trim() && !/[\r\n]/.test(title) && (lane === 0 || isMiddleLane(lane)),
     "Invalid task text or status",
   );
   return (
@@ -138,7 +151,7 @@ export function taskLine(title: string, id = uid(), lane = 0, done = false) {
     "] " +
     title.trim() +
     " #emos/" +
-    lanes[lane] +
+    (typeof lane === "string" ? lane : lanes[lane]) +
     " ^emos-" +
     id
   );
@@ -249,10 +262,10 @@ export function parse(
       l,
     );
     check(m, "Unsupported task at line " + (i + 1));
-    const lane = lanes.indexOf(m[3] ?? "todo");
+    const tag = m[3] ?? "todo";
+    const lane = customLane.test(tag) ? tag : lanes.indexOf(tag);
     check(
-      lane >= 0 &&
-        lane < 5 &&
+      (lane === 0 || isMiddleLane(lane)) &&
         !/(?:^|\s)(#emos\/|\^emos-)/.test(m[2]!) &&
         (!m[4] || !tasks.some((t) => t.id === m[4])),
       "Check the status or ID at line " + (i + 1),

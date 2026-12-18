@@ -1,5 +1,5 @@
 import { PluginSettingTab, Setting, Notice } from "obsidian";
-import { groups } from "./model";
+import { groups, todo, done, uid } from "./model";
 import { validate } from "./store";
 import { ask } from "./forms";
 import type Emos from "./main";
@@ -11,7 +11,8 @@ export class Settings extends PluginSettingTab {
     const el = this.containerEl,
       s = this.plugin.store;
     el.empty();
-    const c = { ...s.c, colors: [...s.c.colors] };
+    const columns = s.c.columns.map((col) => ({ ...col }));
+    const c = { ...s.c, columns, colors: [...s.c.colors] };
     for (const key of ["inbox", "projects", "weeks"] as const)
       new Setting(el)
         .setName(
@@ -33,6 +34,67 @@ export class Settings extends PluginSettingTab {
         }),
       );
     });
+    new Setting(el).setName("Kanban columns").setHeading();
+    new Setting(el)
+      .setDesc(
+        "Open tasks from removed columns appear in the first column. Completed tasks stay in the last column. Save to apply changes.",
+      )
+      .addButton((b) =>
+        b.setButtonText("Add column").onClick(() => {
+          columns.push({ id: "column-" + uid().replace(/-/g, ""), name: "" });
+          drawColumns();
+          list.querySelectorAll("input")[columns.length]?.focus();
+        }),
+      );
+    const list = el.createDiv("emos-column-settings");
+    const drawColumns = () => {
+      list.empty();
+      [todo, ...columns, done].forEach((col, index) => {
+        const fixed = col === todo || col === done;
+        const row = new Setting(list).addText((t) => {
+          t.inputEl.ariaLabel = "Column " + (index + 1);
+          t.setValue(col.name)
+            .setPlaceholder("Column name")
+            .setDisabled(fixed)
+            .onChange((value) => {
+              col.name = value;
+            });
+        });
+        if (fixed) return;
+        const i = index - 1;
+        const move = (to: number) => {
+          if (to < 0 || to >= columns.length) return;
+          columns.splice(i, 1);
+          columns.splice(to, 0, col);
+          drawColumns();
+        };
+        row
+          .addExtraButton((b) =>
+            b
+              .setIcon("arrow-up")
+              .setTooltip("Move up")
+              .setDisabled(i === 0)
+              .onClick(() => move(i - 1)),
+          )
+          .addExtraButton((b) =>
+            b
+              .setIcon("arrow-down")
+              .setTooltip("Move down")
+              .setDisabled(i === columns.length - 1)
+              .onClick(() => move(i + 1)),
+          )
+          .addExtraButton((b) =>
+            b
+              .setIcon("trash-2")
+              .setTooltip("Remove column")
+              .onClick(() => {
+                columns.splice(i, 1);
+                drawColumns();
+              }),
+          );
+      });
+    };
+    drawColumns();
     new Setting(el)
       .setDesc("Changing paths leaves existing files in place.")
       .addButton((b) =>
@@ -54,7 +116,14 @@ export class Settings extends PluginSettingTab {
                 ))
               )
                 return;
-              s.data.config = { ...c, colors: [...c.colors] };
+              s.data.config = {
+                ...c,
+                columns: columns.map(({ id, name }) => ({
+                  id,
+                  name: name.trim(),
+                })),
+                colors: [...c.colors],
+              };
               await s.save();
               await s.rebuild();
               new Notice("Saved");

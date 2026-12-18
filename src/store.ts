@@ -17,6 +17,11 @@ import {
 import { App, Notice, TFile, TFolder, normalizePath } from "obsidian";
 import {
   check,
+  todo,
+  done,
+  defaultColumns,
+  isMiddleLane,
+  type Lane,
   createProject,
   fields,
   justFinished,
@@ -36,6 +41,7 @@ export const defaults = {
   inbox: "EMOS/Inbox.md",
   projects: "EMOS/Projects",
   weeks: "EMOS/Weeks",
+  columns: defaultColumns,
   colors: ["#2fc55b", "#679cf2", "#ff6565", "#b9b9b9"],
 };
 export type Config = typeof defaults;
@@ -49,6 +55,18 @@ export type Data = {
   backup?: string;
 };
 export function validate(c: Config) {
+  const names = new Set([todo.name.toLowerCase(), done.name.toLowerCase()]);
+  const ids = new Set<Lane>();
+  for (const { id, name } of c.columns) {
+    check(isMiddleLane(id) && !ids.has(id), "Invalid column ID");
+    const key = name.trim().toLowerCase();
+    check(
+      key && !names.has(key),
+      "Give each Kanban column a unique, non-empty name",
+    );
+    names.add(key);
+    ids.add(id);
+  }
   for (const path of [c.inbox, c.projects, c.weeks])
     check(
       path &&
@@ -88,6 +106,14 @@ export class Store extends Repository {
   }
   get c() {
     return this.data.config;
+  }
+
+  get columns() {
+    return [todo, ...this.c.columns, done];
+  }
+  columnFor(task: Task) {
+    if (task.done) return done;
+    return this.c.columns.find((c) => c.id === task.lane) ?? todo;
   }
 
   get projects() {
@@ -415,13 +441,13 @@ export class Store extends Repository {
     await this.organize();
     this.emit();
   }
-  async task(p: Project, title: string, t?: Task, lane = 0) {
+  async task(p: Project, title: string, t?: Task, lane: Lane = 0) {
     check(!p.closed);
     const row = taskLine(
       title,
       t?.id || uid(),
-      lane === 5 ? t?.lane : lane,
-      lane === 5,
+      lane === done.id ? t?.lane : lane,
+      lane === done.id,
     );
     await this.update(
       p,

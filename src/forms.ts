@@ -2,7 +2,6 @@ import { outline } from "./rapid-log";
 import { App, Modal, Notice } from "obsidian";
 import {
   groups,
-  labels,
   week,
   complete,
   check,
@@ -109,13 +108,20 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
   const input = m.contentEl.createEl("input", { placeholder: "Task title" });
   input.value = t?.title ?? "";
   input.ariaLabel = "Task title";
-  const stage = t ? select(m.contentEl, labels, t.done ? 5 : t.lane) : null;
+  const columns = s.columns;
+  const stage = t
+    ? select(
+        m.contentEl,
+        columns.map((c) => c.name),
+        columns.indexOf(s.columnFor(t)),
+      )
+    : null;
   if (stage) stage.ariaLabel = "Task status";
   const b = submit(
     m,
     s,
     t ? (t.id ? "Save" : "Assign ID and save") : "Add to TODO",
-    () => s.task(p, input.value, t, stage?.selectedIndex ?? 0),
+    () => s.task(p, input.value, t, columns[stage?.selectedIndex ?? 0]!.id),
   );
   input.onkeydown = (e) => {
     if (e.key === "Enter") b.click();

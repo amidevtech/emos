@@ -835,3 +835,28 @@ test("a failed move is retried on reindex without losing the closed project", as
     raw + "\n",
   );
 });
+
+test("Kanban keeps status across renames and reordering, falls back after removal", async () => {
+  const { s } = setup();
+  assert.deepEqual(
+    s.columns.map((c) => c.name),
+    ["TODO", "Delegated", "Calendar", "Doing", "Pending", "Done"],
+  );
+  const custom = { id: "column-" + M.uid().replace(/-/g, ""), name: "Review" };
+  s.data.config = { ...defaults, columns: [...defaults.columns, custom] };
+  M.validate(s.c);
+  const p = await add(s);
+  await s.task(p, "A", p.tasks[0], custom.id);
+  s.c.columns = [{ ...custom, name: "Review 2" }, ...defaults.columns];
+  const current = () => s.active[0].tasks[0];
+  assert.equal(s.columnFor(current()).name, "Review 2");
+  await s.task(s.active[0], "A", current(), 5);
+  s.c.columns = [];
+  assert.equal(s.columnFor(current()).name, "Done");
+  await s.task(s.active[0], "A", current(), current().lane);
+  assert.equal(s.columnFor(current()).name, "TODO");
+  assert.equal(current().title, "A");
+  assert.throws(() =>
+    M.validate({ ...defaults, columns: [{ ...custom, name: " done " }] }),
+  );
+});
