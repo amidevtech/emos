@@ -276,12 +276,13 @@ export class Store extends Repository {
   async refreshBatch(paths: string[]) {
     let changed = false;
     for (const path of paths) {
-      const previous = this.files.get(path),
+      const revision = this.plan.revision,
+        previous = this.files.get(path),
         oldError = this.errors.get(path),
         oldInbox = this.lastInbox;
       await this.refresh(path);
       changed ||=
-        this.plan.matches(path) ||
+        revision !== this.plan.revision ||
         previous !== this.files.get(path) ||
         this.errors.get(path) !== oldError ||
         oldInbox !== this.lastInbox;

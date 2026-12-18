@@ -182,9 +182,7 @@ export class Board extends ItemView {
     const entryId = focusedCard?.dataset.emosEntry;
     const taskId = focusedCard?.dataset.emosTask;
     const taskPosition = taskId
-      ? Array.from(el.querySelectorAll("[data-emos-task]")).indexOf(
-          focusedCard!,
-        )
+      ? Array.from(el.querySelectorAll("[data-emos-task]")).indexOf(focusedCard)
       : -1;
     const position = focusedCard
       ? Array.from(focusedCard.querySelectorAll("button,input,select")).indexOf(
