@@ -34,6 +34,11 @@ export class Settings extends PluginSettingTab {
             c[key] = v.trim();
           }),
         );
+    new Setting(el).setName("Compact kanban").addToggle((t) =>
+      t.setValue(c.compact).onChange((v) => {
+        c.compact = v;
+      }),
+    );
     groups.forEach((g, i) => {
       new Setting(el).setName(g).addColorPicker((t) =>
         t.setValue(c.colors[i]!).onChange((v) => {

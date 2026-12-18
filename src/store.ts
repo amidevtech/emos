@@ -45,6 +45,7 @@ export const defaults = {
   projects: "EMOS/Projects",
   weeks: "EMOS/Weeks",
   planning: "EMOS/Planning",
+  compact: false,
   columns: defaultColumns,
   roles: { 1: "Delegated", 2: "Calendar", 3: "Doing", 4: "Pending" } as Record<
     string,

@@ -324,6 +324,8 @@ export class Board extends ItemView {
         "button,input,select",
       )[position];
       if (control) focusControl(control);
+      else if (!area.querySelector("[data-emos-id],[data-emos-task]"))
+        focusControl(area.querySelector<HTMLElement>("select,button"));
       else this.focusFirst();
     }
   };
@@ -584,7 +586,9 @@ export class Board extends ItemView {
               : s.plan.booking(p, t) === today() ||
                 s.plan.due(p, t) ||
                 choices.get(t.id)?.day === today())));
-    const table = area.createDiv("emos-table");
+    const table = area.createDiv(
+      s.c.compact ? "emos-table emos-compact" : "emos-table",
+    );
     const columns = s.columns;
     table.style.setProperty("--emos-columns", String(columns.length));
     const head = table.createDiv("emos-row emos-head");
@@ -606,6 +610,13 @@ export class Board extends ItemView {
       row.style.setProperty("--emos", s.c.colors[p.q]!);
       const topic = row.createDiv("emos-topic");
       this.topic(topic, p);
+      if (s.c.compact) {
+        topic.createEl("small", {
+          text: p.tasks.filter((t) => t.done).length + " done",
+        });
+        if (p.tasks.length === 1 && p.tasks[0]!.title === p.title)
+          row.addClass("emos-single");
+      }
       if (!p.closed) {
         const across = (step: number) => {
           if (
@@ -619,11 +630,11 @@ export class Board extends ItemView {
       }
       btn(
         topic,
-        "Expand or collapse",
+        s.c.compact ? "↕" : "Expand or collapse",
         () =>
           row.toggleClass("emos-collapsed", !row.hasClass("emos-collapsed")),
         "emos-collapse",
-      );
+      ).ariaLabel = "Expand or collapse " + p.title;
       if (!p.closed) {
         btn(topic, p.tasks.length ? "+ Task" : "+ First task", () =>
           taskDialog(s, p),

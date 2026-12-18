@@ -560,3 +560,22 @@
 .emos-action small {color:var(--text-muted)}
 .emos-action .emos-title {display:block;background:transparent;box-shadow:none;padding-left:0}
 @container(max-width:620px){.emos-roles{width:100%}.emos-layout:not(.emos-drill) .emos-roles:not([style*="display: none"])+.emos-agenda,.emos-drill .emos-roles{display:none}}
+.emos-task {flex-wrap:wrap}
+.emos-task .emos-title {flex:1;min-width:0}
+.emos-task .emos-tools {flex:0 0 100%;min-width:0;padding:0;gap:3px}
+.emos-task .emos-tools button,.emos-action .emos-tools button {font-size:var(--font-ui-smaller);min-height:23px;height:auto;padding:3px 6px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.emos-plan table {width:100%;font-size:var(--font-ui-small);border-spacing:0}
+.emos-plan :is(th,td) {text-align:left;padding:7px;border-bottom:1px solid var(--background-modification-border,var(--background-modifier-border))}
+.emos-root .emos-compact .emos-collapse {display:inline-flex}
+.emos-compact .emos-row>div {padding:5px}
+.emos-compact .emos-task {padding:4px;gap:3px}
+.emos-compact .emos-task+.emos-task {margin-top:3px}
+.emos-compact .emos-collapsed .emos-cell {display:none}
+.emos-compact .emos-collapsed .emos-topic {grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.emos-compact .emos-single .emos-topic .emos-title {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media (hover:hover) {
+ .emos-compact .emos-task:not(:hover,:focus-within) .emos-tools,
+ .emos-compact .emos-topic:not(:hover,:focus-within) button:not(.emos-title,.emos-collapse) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+}
+@container(max-width:680px){.emos-root .emos-compact .emos-cell:empty {display:block;min-height:30px}}
+

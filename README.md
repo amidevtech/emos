@@ -76,3 +76,15 @@ On first opening Inbox through EMOS, the plugin backs up a legacy Inbox to `EMOS
 ## Development
 
 Use Node.js 22+ and npm. Run `npm ci`, then `npm run dev` for watch mode or `npm run build` for release files. Run `npm test` and `npm run lint` before releasing. Automated tests use an in-memory vault. Desktop UI, keyboard navigation, theme compatibility and real sync behavior also require manual testing.
+## Weekly planning
+
+In **Settings → EMOS → Areas**, start empty or preview the optional Dev template. Add any number of areas. Use **Assign projects** to preview a bulk change, or open a single project's sidebar. Tasks inherit the project area unless you override it in the task form. Set targets per week, fortnight (Monday anchor) or calendar month. Zero disables the minimum.
+
+1. **Open weekly planning** to decide urgent projects, pick tasks in Matrix order, skip an area with a reason and confirm a baseline. Planning leaves rank and status intact.
+2. **Open today** to choose daily work and resolve overdue items. On a focused Kanban or Planning task, use **W** for the week, **B** for a Big Rock, **T** for today, **P** for a date or removal and **X** to complete. **Plan selected task** opens the same date controls. In Week use arrows or J/K, Enter and Esc to explore areas.
+3. Map column behavior in settings. **F** on Delegated or Pending edits a follow-up. Log a contact separately from completing a task. Calendar records a local reservation after you book time in Outlook. EMOS does not connect to Outlook. Use Kanban filters for week, day, waiting, person or area. Enable **Compact Kanban** for denser rows.
+4. **Open weekly review** to compare targets with actual completions and inspect eight weeks of history. Move unfinished work or return it to the backlog before closing. A closed report is frozen. Preview an optional export to the weekly note.
+
+Use **Structured Inbox → Add to project → Note** or **Add note** in project details to append dated Markdown without creating a task.
+
+Include the configured planning folder (default `EMOS/Planning`) in vault backups and sync, including JSON files. Projects use optional `emos_area`. Keep task IDs intact. If a write conflicts, inspect **Compare** before resuming. Switching folders leaves files at their previous locations.

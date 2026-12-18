@@ -73,7 +73,7 @@ export function planControls(
   const wAction = () => run("w");
   btn(tools, item ? "✓ " + w : "W", wAction).ariaLabel = "Toggle week " + w;
   const star = () => run("b");
-  btn(tools, item?.bigRock ? "★" : "☆", star).ariaLabel = "Big Rock";
+  btn(tools, item?.bigRock ? "★" : "☆", star).ariaLabel = "Big rock";
   const now = () => run("t", today());
   const details = () => {
     const m = dialog(s.app, t.title),

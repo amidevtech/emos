@@ -77,6 +77,7 @@ export function shortcuts(app: App) {
       "Planning · Kanban",
       ["W / B", "Week / Big Rock"],
       ["T / P", "Today / schedule"],
+      ["F", "Follow up in Delegated or Pending"],
       ["X", "Complete"],
     ],
     [
