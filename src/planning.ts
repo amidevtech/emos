@@ -37,12 +37,26 @@ export type Area = {
 };
 export type Detail = {
   area?: string;
+  booking?: string;
+  start?: string;
+  end?: string;
+  url?: string;
   owner?: string;
   since?: string;
   reason?: string;
   follow?: string;
   contacts?: string[];
 };
+function validateDetail(d: Detail) {
+  check([d.since, d.follow, d.booking].every((x) => !x || validDay(x)));
+  check(
+    [d.start, d.end].every((x) => !x || /^([01]\d|2[0-3]):[0-5]\d$/.test(x)) &&
+      (!d.end || (!!d.start && d.end > d.start)) &&
+      (!d.start || d.booking),
+    "Check reservation date and hours",
+  );
+  check(!d.url || /^https:\/\/[^/\s]+/i.test(d.url), "Use an HTTPS event link");
+}
 export const area = (
   name: string,
   code = "",
@@ -328,8 +342,10 @@ export class Planning {
       this.areas = d.areas;
     }
     if (key.startsWith("tasks/")) {
-      for (const [id, v] of Object.entries(d.tasks))
+      for (const [id, v] of Object.entries(d.tasks)) {
+        validateDetail(v);
         check(safe(id) && (!v.area || safe(v.area)));
+      }
       this.details.set(key.slice(6), d.tasks);
     }
     if (key.startsWith("weeks/")) {
@@ -385,6 +401,9 @@ export class Planning {
   waiting(t: Task) {
     return !t.done && ["Delegated", "Pending"].includes(this.role(t) ?? "");
   }
+  booking(p: Project, t: Task) {
+    return this.role(t) === "Calendar" ? this.detail(p, t).booking || "" : "";
+  }
   due(p: Project, t: Task) {
     const d = this.detail(p, t);
     return this.waiting(t) && !!d.follow && d.follow <= today();
@@ -395,7 +414,7 @@ export class Planning {
   async setDetail(p: Project, t: Task, d: Detail) {
     this.s.guard(p);
     check(t.id && p.tasks.includes(t));
-    check([d.since, d.follow].every((x) => !x || validDay(x)));
+    validateDetail(d);
     const tasks = { ...this.details.get(p.id) };
     if (Object.values(d).some(Boolean)) tasks[t.id] = d;
     else delete tasks[t.id];

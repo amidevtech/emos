@@ -104,6 +104,50 @@ export function planControls(
   btn(tools, prev?.day || "T", now).ariaLabel = "Toggle today";
   btn(tools, "P", details, "emos-plan-open").ariaLabel = "Planning details";
   const d = api.detail(p, t);
+  if (api.role(t) === "Calendar") {
+    const date = d.booking || "",
+      past =
+        date &&
+        (date < today() ||
+          (date === today() &&
+            d.end &&
+            d.end < new Date().toTimeString().slice(0, 5)));
+    btn(
+      tools,
+      [
+        past ? "Past · Outlook" : "Outlook",
+        date || "Missing date",
+        d.start,
+        d.end,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      () => {
+        if (!t.id) return taskDialog(s, p, t);
+        const m = dialog(s.app, "Outlook · local reservation"),
+          el = m.contentEl;
+        const booking = field(el, "Day", date, "date"),
+          start = field(el, "Start", d.start, "time"),
+          end = field(el, "End", d.end, "time"),
+          url = field(el, "Event link", d.url, "url");
+        submit(m, s, "Save", () =>
+          api.setDetail(p, t, {
+            ...d,
+            booking: booking.value,
+            start: start.value,
+            end: end.value,
+            url: url.value.trim(),
+          }),
+        );
+      },
+    );
+    if (d.url)
+      tools.createEl("a", {
+        text: "Open event ↗",
+        href: d.url,
+        attr: { target: "_blank", rel: "noopener" },
+      });
+  }
   function follow() {
     if (!t.id || !api.waiting(t)) {
       taskDialog(s, p, t);
@@ -191,6 +235,16 @@ export function planningView(
       .filter((t) => !t.done)
       .map((t) => ({ p, t, id: api.effective(p, t), item: items.get(t.id) })),
   );
+  const inWeek = (d?: string) => !!d && week(d) === w;
+  el.createEl("small", {
+    text:
+      tasks.filter(
+        (x) => api.waiting(x.t) && inWeek(api.detail(x.p, x.t).follow),
+      ).length +
+      " contacts · " +
+      tasks.filter((x) => inWeek(api.booking(x.p, x.t))).length +
+      " reservations",
+  });
   const selected = tasks.filter((x) => x.item);
   if (!daily && !plan.baseline)
     btn(bar, "Confirm plan", () =>
@@ -408,7 +462,10 @@ export function planningView(
     if (i && (i.w < w || (i.day && i.day < (daily ? today() : state.day))))
       return "Overdue";
     if (!daily) return x.item ? "This week" : "Backlog";
-    if (api.due(x.p, x.t) || i?.day === today()) return "Today";
+    const booking = api.booking(x.p, x.t);
+    if (booking && booking < today()) return "Overdue";
+    if (booking === today() || api.due(x.p, x.t) || i?.day === today())
+      return "Today";
     if (x.item?.bigRock && !i?.day) return "Suggested Big Rocks";
     return x.item ? "This week" : "";
   }

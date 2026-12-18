@@ -581,7 +581,9 @@ export class Board extends ItemView {
             ? choices.has(t.id)
             : this.scopeFilter === 3
               ? s.plan.waiting(t)
-              : s.plan.due(p, t) || choices.get(t.id)?.day === today())));
+              : s.plan.booking(p, t) === today() ||
+                s.plan.due(p, t) ||
+                choices.get(t.id)?.day === today())));
     const table = area.createDiv("emos-table");
     const columns = s.columns;
     table.style.setProperty("--emos-columns", String(columns.length));

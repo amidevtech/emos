@@ -1066,3 +1066,11 @@ assert.ok(s.plan.due(next,t))
 await s.task(next,"A",t,5)
 assert.equal(s.plan.detail(next,t).follow,"")
 })
+test("calendar is local and validates dates, times and URLs",async()=>{
+const {s}=setup(),p=await add(s)
+await s.task(p,"A",p.tasks[0],2)
+const next=s.active[0],t=next.tasks[0],d={booking:M.today(),start:"11:00",end:"12:00"}
+for(const v of [{end:"09:00"},{url:"javascript:alert(1)"},{booking:"2027-02-29"}])await assert.rejects(s.plan.setDetail(next,t,{...d,...v}))
+await s.plan.setDetail(next,t,d)
+assert.equal(s.plan.booking(next,t),M.today())
+})
