@@ -159,9 +159,11 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
   input.value = t?.title ?? "";
   caption(input, "Task title");
   const columns = s.columns;
+  const taskArea = t && s.plan.detail(p, t).area;
+  const selectedArea = taskArea === null ? ":unassigned" : taskArea || "";
   const override =
     t?.id && s.plan.areas.length
-      ? areaSelect(s, m.contentEl, s.plan.detail(p, t).area, false, true)
+      ? areaSelect(s, m.contentEl, selectedArea, false, true)
       : null;
   const stage = t
     ? select(
@@ -176,10 +178,10 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
     s,
     t ? (t.id ? "Save" : "Assign ID and save") : "Add to TODO",
     async () => {
-      if (t && override && override.value !== (s.plan.detail(p, t).area || ""))
+      if (t && override && override.value !== selectedArea)
         await s.plan.setDetail(p, t, {
           ...s.plan.detail(p, t),
-          area: override.value,
+          area: override.value === ":unassigned" ? null : override.value,
         });
       await s.task(p, input.value, t, columns[stage?.selectedIndex ?? 0]!.id);
     },
@@ -337,10 +339,13 @@ export function areaSelect(
     value: "",
     text: inherit ? "Inherit project area" : "Unassigned",
   });
+  if (inherit)
+    v.createEl("option", { value: ":unassigned", text: "Unassigned" });
   const ids = s.plan.areas
     .filter((a) => all || !a.archived || a.id === id)
     .map((a) => a.id);
-  if (id && id !== "*" && !ids.includes(id)) ids.push(id);
+  if (id && id !== "*" && id !== ":unassigned" && !ids.includes(id))
+    ids.push(id);
   for (const value of ids)
     v.createEl("option", { value, text: s.plan.label(value) });
   v.value = id;

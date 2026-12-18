@@ -27,7 +27,8 @@ export type Area = {
   archived?: boolean;
 };
 export type Detail = {
-  area?: string;
+  // Empty legacy values inherit the project area. Null explicitly clears it.
+  area?: string | null;
   booking?: string;
   start?: string;
   end?: string;
@@ -273,7 +274,7 @@ export class Planning {
     }
     return this.index.get(id) ?? [];
   }
-  weekGroups(w: string, filter = ""): WeekGroup[] {
+  weekGroups(w: string, filter = "", showEmpty = false): WeekGroup[] {
     const selected = new Map(this.get(w).items.map((i) => [i.taskId, i]));
     const groups = new Map<string, WeekGroup>();
     const add = (id: string) => {
@@ -295,12 +296,18 @@ export class Planning {
         const group = add(id);
         (item ? group.planned : group.available).push({ p, t, item });
       }
-    if (!filter) add("");
+    if (showEmpty || !filter) add("");
     return [...groups.values()].filter(
-      (g) => !filter || g.planned.length || g.available.length,
+      (g) => showEmpty || !filter || g.planned.length || g.available.length,
     );
   }
-  async choose(p: Project, t: Task, w: string, item: Pick<Item, "day"> | null) {
+  async choose(
+    p: Project,
+    t: Task,
+    w: string,
+    item: Pick<Item, "day"> | null,
+    targetArea?: string,
+  ) {
     this.s.guard(p);
     check(
       ![...this.s.errors.keys()].some((path) =>
@@ -324,9 +331,23 @@ export class Planning {
     );
     const writes: Write[] = [],
       at = stamp();
+    const currentArea = this.effective(p, t);
+    const id = targetArea ?? currentArea;
+    if (id !== currentArea) {
+      check(
+        !id || this.areas.some((a) => a.id === id && !a.archived),
+        "Choose an active area",
+      );
+      const tasks = { ...this.details.get(p.id) };
+      const detail = { ...tasks[t.id] };
+      if (id !== (p.area || "")) detail.area = id || null;
+      else delete detail.area;
+      if (Object.keys(detail).length) tasks[t.id] = detail;
+      else delete tasks[t.id];
+      writes.push(this.write("tasks/" + p.id, { tasks }));
+    }
     if (item) {
-      const id = this.effective(p, t),
-        skipped = { ...plan.skipped };
+      const skipped = { ...plan.skipped };
       delete skipped[id];
       const items = plan.items.filter((i) => i.taskId !== t.id);
       items.push({
@@ -683,7 +704,7 @@ export class Planning {
     check(t.id && p.tasks.includes(t));
     validateDetail(d);
     const tasks = { ...this.details.get(p.id) };
-    if (Object.values(d).some(Boolean)) tasks[t.id] = d;
+    if (d.area === null || Object.values(d).some(Boolean)) tasks[t.id] = d;
     else delete tasks[t.id];
     await this.s.start({
       operation: uid(),
@@ -691,7 +712,8 @@ export class Planning {
     });
   }
   effective(p: Project, t?: Task) {
-    return (t && this.detail(p, t).area) || p.area || "";
+    const override = t && this.detail(p, t).area;
+    return override === null ? "" : override || p.area || "";
   }
   label(id: string, short = false) {
     const a = this.areas.find((x) => x.id === id);

@@ -80,7 +80,7 @@ Use Node.js 22+ and npm. Run `npm ci`, then `npm run dev` for watch mode or `npm
 
 In **Settings → EMOS → Areas**, add and order your roles. Tasks inherit their project's area, with an optional override in the task form.
 
-1. Open **Week** and choose a week. Each Area shows its planned tasks and an expandable **Choose tasks** list in Matrix priority order. Use **Add to week**, **Remove from week** or **Set day**. Changes save immediately. Completed tasks stay visible in the selected week.
+1. Open **Week** and choose a week. Each Area has **Available tasks** and **Planned this week** lanes in Matrix priority order. Drag a task across Areas to reassign it. Drop it in the weekly lane to schedule it, or in the available lane to remove it from this week. Use **Add to week**, **Remove from week** or **Set day**. Changes save immediately. Completed tasks stay visible in the selected week.
 2. Open **Today** for scheduled tasks, follow-ups and overdue work. On a focused task, use **W** for the week, **T** for today, **P** for a date and **X** to complete. **Plan selected task** opens the date controls.
 3. Open **Review** for completed and unfinished tasks by Area. Move unfinished tasks to the next week or remove them before closing the week. Closed completion records retain their original labels. Export uses a preview.
 

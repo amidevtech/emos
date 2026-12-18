@@ -1,3 +1,4 @@
+import { drag } from "./drag";
 import type { Store } from "./store";
 import type { PlannedTask } from "./planning";
 import { shift, weekStart } from "./planning";
@@ -18,13 +19,15 @@ export function taskList(
     return;
   }
   const list = el.createDiv();
+  const weekly = el.hasClass("emos-week-lane");
   let offset = 0;
   function more() {
     for (const { p, t, item } of tasks.slice(offset, offset + 80)) {
       const card = list.createDiv("emos-action");
       card.dataset.emosTask = t.id || p.id + ":" + t.line;
       card.style.setProperty("--emos", s.c.colors[p.q]!);
-      const main = card.createDiv();
+      if (weekly && t.id && !t.done && !p.closed) drag(card, s, { p, t });
+      const main = card.createDiv("emos-task-copy");
       main.createEl("small", {
         text: [
           "Q" + (p.q + 1),
@@ -39,8 +42,16 @@ export function taskList(
       if (t.done) card.createSpan({ text: "Completed" });
       else {
         const complete = () => s.action(() => s.task(p, t.title, t, 5));
-        btn(card, "Complete", complete);
-        planControls(card, s, p, t, w);
+        if (weekly) {
+          const checkbox = main.createEl("input", {
+            type: "checkbox",
+            cls: "emos-week-check",
+          });
+          checkbox.ariaLabel = "Complete " + t.title;
+          checkbox.onchange = complete;
+          main.prepend(checkbox);
+        } else btn(card, "Complete", complete);
+        planControls(card, s, p, t, w, weekly);
         if (reviewing)
           btn(card, "Next week", () =>
             s.action(() =>

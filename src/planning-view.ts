@@ -1,7 +1,8 @@
+import { drop } from "./drag";
 import { review } from "./review";
 import { field } from "./areas";
 import type { Store } from "./store";
-import { btn, dialog, submit } from "./forms";
+import { ask, btn, dialog, submit } from "./forms";
 import { week } from "./model";
 import { today, monday, shift } from "./planning";
 import { taskList } from "./planning-tasks";
@@ -9,7 +10,6 @@ import { todayView } from "./today-view";
 export class PlanState {
   day = monday(today());
   mode = "Week";
-  expanded = new Set<string>();
 }
 export function planningView(
   root: HTMLElement,
@@ -71,26 +71,68 @@ export function planningView(
         p ? s.inspect(p) : go(1),
       );
   }
-  for (const group of s.plan.weekGroups(w, filter)) {
-    const section = el.createDiv("emos-week-area");
+  const board = el.createDiv("emos-week-board");
+  for (const group of s.plan.weekGroups(w, filter, true)) {
+    const section = board.createDiv("emos-week-area");
     section.createEl("h3", { text: group.name });
-    section.createEl("h4", { text: "Planned this week" });
-    taskList(section, s, group.planned, w, "No tasks planned this week.");
-    const candidates = section.createEl("details");
-    candidates.open = state.expanded.has(group.id);
-    candidates.ontoggle = () => {
-      if (candidates.open) state.expanded.add(group.id);
-      else state.expanded.delete(group.id);
-    };
-    candidates.createEl("summary", { text: "Choose tasks" });
-    // Render candidates on demand so the week remains quick to open.
-    let rendered = false;
-    const render = () => {
-      if (rendered || !candidates.open) return;
-      rendered = true;
-      taskList(candidates, s, group.available, w, "No available tasks.");
-    };
-    candidates.addEventListener("toggle", render);
-    render();
+    const lanes = section.createDiv("emos-week-lanes");
+    for (const planned of [false, true]) {
+      const lane = lanes.createDiv("emos-week-lane");
+      if (planned) lane.addClass("emos-week-selected");
+      lane.createEl("h4", {
+        text: planned ? "Planned this week" : "Available tasks",
+      });
+      taskList(
+        lane,
+        s,
+        planned ? group.planned : group.available,
+        w,
+        planned
+          ? "Drop here to plan for this week"
+          : "Drop here to return to available tasks",
+      );
+      drop(
+        lane,
+        s,
+        ({ p, t }) => {
+          if (!p || !t?.id || t.done || p.closed) return false;
+          const sameArea = s.plan.effective(p, t) === group.id;
+          if (
+            !sameArea &&
+            group.id &&
+            !s.plan.areas.some((a) => a.id === group.id && !a.archived)
+          )
+            return false;
+          const selected = s.plan.find(t.id)[0]?.week === w;
+          return !sameArea || planned !== selected;
+        },
+        ({ p, t }) =>
+          s.action(async () => {
+            if (!p || !t) return;
+            const previous = s.plan.find(t.id)[0];
+            const fromOtherWeek = previous && previous.week !== w;
+            if (
+              planned &&
+              fromOtherWeek &&
+              !(await ask(s.app, "Move " + previous.week + " → " + w + "?"))
+            )
+              return;
+            // A task available here may already be scheduled in a different week.
+            const dest = !planned && fromOtherWeek ? previous.week : w;
+            const keep = planned || !!fromOtherWeek;
+            const day =
+              previous?.week === dest
+                ? previous.items.find((i) => i.taskId === t.id)?.day
+                : "";
+            await s.plan.choose(
+              p,
+              t,
+              dest,
+              keep ? { day: day || "" } : null,
+              group.id,
+            );
+          }),
+      );
+    }
   }
 }

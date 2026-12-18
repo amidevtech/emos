@@ -10,14 +10,15 @@ export function planControls(
   p: Project,
   t: Task,
   w: string,
+  compact = false,
 ) {
   const api = s.plan,
     old = api.find(t.id)[0],
     prev = old?.items.find((i) => i.taskId === t.id),
     item = old?.week === w ? prev : undefined;
-  const tools = card.createDiv("emos-tools");
+  const actions = card.createDiv("emos-tools");
   if (old && old.week !== w)
-    tools.createEl("small", { text: "Planned · " + old.week });
+    actions.createEl("small", { text: "Planned · " + old.week });
   async function choose(day: string, remove = false) {
     if (!t.id) {
       taskDialog(s, p, t);
@@ -33,7 +34,16 @@ export function planControls(
     await api.choose(p, t, dest, remove ? null : { day });
   }
   const wAction = () => s.action(() => choose(item?.day || "", !!item));
-  btn(tools, item ? "Remove from week" : "Add to week", wAction);
+  btn(actions, item ? "Remove from week" : "Add to week", wAction);
+  let tools = actions;
+  if (compact) {
+    const menu = actions.createEl("details", { cls: "emos-week-options" });
+    menu.createEl("summary", {
+      text: "More",
+      attr: { "aria-label": "More actions for " + t.title },
+    });
+    tools = menu.createDiv("emos-tools");
+  }
   const now = () =>
     s.action(() => choose(prev?.day === today() ? "" : today()));
   const details = () => {

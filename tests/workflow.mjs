@@ -1311,3 +1311,23 @@ test("legacy Big Rock plans load and new selections omit the retired flag", asyn
   assert.equal(s.plan.get(w).items[0].day, M.today());
   assert.equal(Object.hasOwn(s.plan.get(w).items[0], "bigRock"), false);
 });
+
+test("moving between planning lanes saves area and week together", async () => {
+  const {s} = setup();
+  const a = M.area("Delivery"), b = M.area("Operations");
+  await s.plan.saveAreas([a, b]);
+  const original = await add(s, "Release", 0, ["Check logs", "Publish"]);
+  await s.plan.assign([original], a.id);
+  const p = s.workItems.find(x => x.id === original.id), [task, sibling] = p.tasks;
+  const day = M.today(), w = week(day);
+  await s.plan.choose(p, task, w, {day}, b.id);
+  assert.equal(s.plan.effective(p, task), b.id);
+  assert.equal(s.plan.effective(p, sibling), a.id);
+  assert.equal(s.plan.get(w).items[0].areaAtSelection, b.id);
+  assert.equal(s.plan.get(w).items[0].day, day);
+  await s.plan.choose(p, task, w, null, "");
+  assert.equal(s.plan.find(task.id).length, 0);
+  assert.equal(s.plan.effective(p, task), "");
+  await s.plan.choose(p, task, w, null, a.id);
+  assert.equal(s.plan.detail(p, task).area, undefined);
+});
