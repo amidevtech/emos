@@ -121,7 +121,11 @@ export function review(el: HTMLElement, s: Store, start: string, plan: Plan) {
   for (const change of plan.changes)
     el.createEl("p", {
       text:
-        change.at.slice(0, 10) + " · " + change.item.taskId + " → " + change.to,
+        change.at.slice(0, 10) +
+        " · " +
+        (change.item.title ?? change.item.taskId) +
+        " → " +
+        change.to,
     });
   const history = el.createEl("details");
   history.createEl("summary", { text: "Last eight weeks" });
@@ -165,7 +169,17 @@ export function review(el: HTMLElement, s: Store, start: string, plan: Plan) {
           "Move or return unfinished commitments first",
         );
         if (await ask(s.app, "Freeze this week's report?"))
-          await api.save({ ...plan, closed: stamp(), report: r });
+          await api.save({
+            ...plan,
+            closed: stamp(),
+            report: r,
+            matrix: Object.fromEntries(
+              s.active.map((p) => [
+                p.id,
+                { title: p.title, q: p.q, rank: p.rank },
+              ]),
+            ),
+          });
       }),
     );
   }

@@ -224,11 +224,12 @@ export default class Emos extends Plugin {
       id: "plan-selected-task",
       name: "Plan selected task",
       checkCallback: (checking) => {
-        const card = this.app.workspace
-          .getActiveViewOfType(Board)
-          ?.contentEl.querySelector<HTMLButtonElement>(
-            "[data-emos-task]:focus-within .emos-plan-open",
-          );
+        const board = this.app.workspace.getActiveViewOfType(Board);
+        const card = board?.selectedTask
+          ? board.contentEl.querySelector<HTMLButtonElement>(
+              '[data-emos-task="' + board.selectedTask + '"] .emos-plan-open',
+            )
+          : null;
         if (!checking) card?.click();
         return !!card;
       },
@@ -295,6 +296,10 @@ export default class Emos extends Plugin {
     if (!(leaf.view instanceof Board)) return;
     if (i === 4) {
       leaf.view.state.mode = mode;
+      if (mode === "Today") {
+        leaf.view.state.project = "";
+        leaf.view.filter = "";
+      }
       leaf.view.draw();
     }
     if (id) {

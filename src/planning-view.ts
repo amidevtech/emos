@@ -1,10 +1,10 @@
 import { review } from "./review";
 import { field } from "./areas";
 import type { Store } from "./store";
-import { ask, btn, dialog, submit, taskDialog } from "./forms";
+import { select, ask, btn, dialog, submit, taskDialog } from "./forms";
 import { keys, moveFocus } from "./keyboard";
 import { week, type Project, type Task } from "./model";
-import { today, monday, shift, cycle } from "./planning";
+import { today, monday, shift, cycle, fitsPeriod } from "./planning";
 export class PlanState {
   day = monday(today());
   drill = false;
@@ -27,6 +27,8 @@ export function planControls(
     prev = old?.items.find((i) => i.taskId === t.id),
     item = old?.week === w ? prev : undefined;
   const tools = card.createDiv("emos-tools");
+  if (old && old.week !== w)
+    tools.createEl("small", { text: (prev?.bigRock ? "★ " : "") + old.week });
   function run(key: string, day = "") {
     if (!t.id) {
       void ask(s.app, "Assign task ID first?").then((ok) => {
@@ -52,7 +54,8 @@ export function planControls(
           ))
         )
           return;
-        if (bigRock) bigRock = await ask(s.app, "Keep Big Rock?");
+        if (bigRock && key !== "b")
+          bigRock = await ask(s.app, "Keep Big Rock?");
       }
       if (key === "b") bigRock = !item?.bigRock;
       await api.choose(
@@ -284,6 +287,21 @@ export function planningView(
       tasks.filter((x) => inWeek(api.booking(x.p, x.t))).length +
       " reservations",
   });
+  const lastReview = [...api.weeks.values()]
+    .filter((x) => x.week < w && x.closed && x.matrix)
+    .sort((a, b) => b.week.localeCompare(a.week))[0];
+  if (lastReview?.matrix && !daily) {
+    const changes = projects.filter((p) => {
+      const before = lastReview.matrix?.[p.id];
+      return !before || before.q !== p.q || before.rank !== p.rank;
+    });
+    const panel = el.createEl("details");
+    panel.createEl("summary", {
+      text: "Matrix changes since " + lastReview.week + " · " + changes.length,
+    });
+    for (const p of changes)
+      btn(panel, "Q" + (p.q + 1) + " · " + p.title, () => go(1, p.id));
+  }
   const selected = tasks.filter((x) => x.item);
   if (!daily && !plan.baseline)
     btn(bar, "Confirm plan", () =>
@@ -302,6 +320,7 @@ export function planningView(
     (p) =>
       p.q === 0 &&
       !Object.prototype.hasOwnProperty.call(plan.deferred, p.id) &&
+      !plan.resolved?.[p.id] &&
       !plan.items.some((i) => i.projectId === p.id),
   );
   el.createDiv({
@@ -339,9 +358,55 @@ export function planningView(
         ?.focus();
     });
     btn(row, "+ Task", () => taskDialog(s, p));
+    if (p.tasks.some((t) => !t.done))
+      btn(row, "Delegate / Outlook", () => {
+        const m = dialog(s.app, p.title),
+          list = p.tasks.filter((t) => !t.done),
+          el = m.contentEl;
+        const choice = select(
+          el,
+          list.map((t) => t.title),
+        );
+        btn(el, "Edit status", () => {
+          m.close();
+          taskDialog(s, p, list[choice.selectedIndex]);
+        });
+        submit(m, s, "Confirm handoff or reservation", async () => {
+          const t = list[choice.selectedIndex]!;
+          s.guard(p);
+          const text =
+            api.booking(p, t) || (api.waiting(t) ? api.detail(p, t).owner : "");
+          if (!text) {
+            m.close();
+            state.mode = "Week";
+            state.project = p.id;
+            state.area = "*";
+            state.drill = true;
+            draw();
+            host
+              .querySelector<HTMLElement>(
+                '[data-emos-task="' + t.id + '"] .emos-title',
+              )
+              ?.focus();
+            return;
+          }
+          await api.save({
+            ...plan,
+            resolved: { ...plan.resolved, [p.id]: t.title + " · " + text },
+          });
+        });
+      });
     btn(row, "Matrix", () => go(1, p.id));
     btn(row, "Defer", () => reason(p.id, false));
   }
+  for (const [id, value] of Object.entries(plan.resolved ?? {}))
+    btn(el, "✓ " + value + " ↩", () =>
+      s.action(async () => {
+        const resolved = { ...plan.resolved };
+        delete resolved[id];
+        await api.save({ ...plan, resolved });
+      }),
+    );
   for (const [id, why] of Object.entries(plan.deferred))
     btn(
       el,
@@ -365,7 +430,7 @@ export function planningView(
     layout.removeClass("emos-drill");
     nav.querySelector<HTMLElement>(".mod-cta")?.focus();
   };
-  if (state.drill) layout.addClass("emos-drill");
+  if (state.drill || reviewing) layout.addClass("emos-drill");
   keys(body, { Escape: back });
   function role(id: string, name: string, parent: HTMLElement = nav) {
     const row = parent.createDiv();
@@ -392,6 +457,7 @@ export function planningView(
       state.decisions = !state.decisions;
       draw();
     });
+    const outstanding = api.openRocks();
     const groups = new Map<string, HTMLElement>();
     for (const a of api.areas) {
       const count = selected.filter((x) => x.id === a.id).length,
@@ -432,11 +498,8 @@ export function planningView(
           const done = api
             .results(r.start, r.end)
             .filter((e) => e.big && e.area === a.id).length;
-          const open = rocks.filter(
-            (x) =>
-              x.id === a.id &&
-              (ranges.length === 1 ||
-                (x.item!.day >= r.start && x.item!.day <= r.end)),
+          const open = outstanding.filter(
+            (x) => x.area === a.id && fitsPeriod(x, r),
           ).length;
           return (
             (ranges.length > 1 ? r.start + " " : "") +
@@ -490,7 +553,11 @@ export function planningView(
     });
   if (!daily && state.area !== "*") {
     title.createEl("strong", { text: api.label(state.area) });
-    if (state.area && !selected.some((x) => x.id === state.area)) {
+    if (
+      state.area &&
+      !plan.items.some((i) => i.areaAtSelection === state.area) &&
+      !selected.some((x) => x.id === state.area)
+    ) {
       if (Object.prototype.hasOwnProperty.call(plan.skipped, state.area))
         btn(title, "Undo skip · " + plan.skipped[state.area], () =>
           s.action(async () => {
@@ -516,7 +583,11 @@ export function planningView(
   );
   function section(x: (typeof tasks)[number]) {
     const i = byTask.get(x.t.id);
-    if (i && (i.w < w || (i.day && i.day < (daily ? today() : state.day))))
+    if (
+      !reviewing &&
+      i &&
+      (i.w < w || (i.day && i.day < (daily ? today() : state.day)))
+    )
       return "Overdue";
     if (reviewing)
       return x.item ? "This week" : api.waiting(x.t) ? "Waiting" : "";
@@ -526,7 +597,8 @@ export function planningView(
     if (booking && booking < today()) return "Overdue";
     if (booking === today() || api.due(x.p, x.t) || i?.day === today())
       return "Today";
-    if (x.item?.bigRock && !i?.day) return "Suggested Big Rocks";
+    if (!api.waiting(x.t) && x.item?.bigRock && !i?.day)
+      return "Suggested Big Rocks";
     return x.item ? "This week" : "";
   }
   for (const planned of daily
@@ -558,8 +630,38 @@ export function planningView(
           s.columnFor(t).name,
         ].join(" · "),
       });
-      if (planned === "Suggested Big Rocks")
-        main.createDiv({ text: "★ Selected for this week · " + api.label(id) });
+      if (planned === "Suggested Big Rocks") {
+        const a = api.areas.find((x) => x.id === id),
+          r = a && cycle(a, today());
+        const results = a
+          ? api.results(a.since, today()).filter((e) => e.area === id && e.big)
+          : [];
+        main.createDiv({
+          text:
+            "★ Selected for this week · " +
+            api.label(id) +
+            (a && r
+              ? " · " +
+                results.filter((e) => e.at.slice(0, 10) >= r.start).length +
+                "/" +
+                r.count +
+                " · " +
+                (results.length
+                  ? "Last ★ " + results.at(-1)!.at.slice(0, 10)
+                  : "Tracking since " + a.since)
+              : ""),
+        });
+      }
+      if (
+        [...api.weeks.values()].filter((z) =>
+          z.changes.some(
+            (c) =>
+              c.item.taskId === t.id && c.item.bigRock && c.to !== "backlog",
+          ),
+        ).length >= 2
+      )
+        main.createDiv({ text: "Moved repeatedly · Split or replan" });
+
       btn(main, t.title, () => taskDialog(s, p, t), "emos-title");
       const done = () => s.action(() => s.task(p, t.title, t, 5));
       btn(card, "✓", done).ariaLabel = "Complete " + t.title;

@@ -1117,3 +1117,11 @@ s.vault.create=create
 await s.resume();await s.resume()
 assert.equal(s.plan.results(M.today(),M.today()).length,1)
 })
+test("weekly, fortnight and month boundaries allocate undated work only to unambiguous cycles",()=>{
+const x={week:"2026-W53",day:""},dec={start:"2026-12-01",end:"2026-12-31"}
+assert.equal(M.weekStart(x.week),"2026-12-28")
+assert.throws(()=>M.weekStart("2027-W53"))
+assert.equal(M.fitsPeriod(x,dec),false)
+assert.equal(M.fitsPeriod({...x,day:"2026-12-30"},dec),true)
+assert.equal(M.fitsPeriod(x,{start:"2026-12-21",end:"2027-01-03"}),true)
+})

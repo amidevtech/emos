@@ -77,6 +77,7 @@ export function navigation(
   btn(bar, "+ Quick capture", () => inbox(true), "emos-capture");
 }
 export class Board extends ItemView {
+  selectedTask = "";
   state = new PlanState();
   person = "";
   scopeFilter = 0;
@@ -95,6 +96,11 @@ export class Board extends ItemView {
   ) {
     super(leaf);
     const el = this.contentEl;
+    el.addEventListener("focusin", (ev) => {
+      this.selectedTask =
+        (ev.target as HTMLElement).closest<HTMLElement>("[data-emos-task]")
+          ?.dataset.emosTask ?? "";
+    });
     const move = (step: number) =>
       moveFocus(
         el,
@@ -175,6 +181,11 @@ export class Board extends ItemView {
     const focusId = focusedCard?.dataset.emosId;
     const entryId = focusedCard?.dataset.emosEntry;
     const taskId = focusedCard?.dataset.emosTask;
+    const taskPosition = taskId
+      ? Array.from(el.querySelectorAll("[data-emos-task]")).indexOf(
+          focusedCard!,
+        )
+      : -1;
     const position = focusedCard
       ? Array.from(focusedCard.querySelectorAll("button,input,select")).indexOf(
           focus!,
@@ -323,7 +334,14 @@ export class Board extends ItemView {
       const control = card?.querySelectorAll<HTMLElement>(
         "button,input,select",
       )[position];
+      const remaining = area.querySelectorAll<HTMLElement>("[data-emos-task]");
       if (control) focusControl(control);
+      else if (taskPosition >= 0 && remaining.length)
+        focusControl(
+          remaining[
+            Math.min(taskPosition, remaining.length - 1)
+          ]?.querySelector<HTMLElement>(".emos-title"),
+        );
       else if (!area.querySelector("[data-emos-id],[data-emos-task]"))
         focusControl(area.querySelector<HTMLElement>("select,button"));
       else this.focusFirst();

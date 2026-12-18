@@ -120,6 +120,21 @@ export function validateAreas(list: Area[]) {
       );
   }
 }
+export function weekStart(w: string) {
+  const jan4 = w.slice(0, 4) + "-01-04";
+  check(/^\d{4}-W\d{2}$/.test(w) && validDay(jan4), "Invalid ISO week");
+  const day = shift(monday(jan4), (Number(w.slice(-2)) - 1) * 7);
+  check(week(day) === w, "Invalid ISO week");
+  return day;
+}
+export function fitsPeriod(
+  x: { day: string; week: string },
+  r: { start: string; end: string },
+) {
+  if (x.day) return x.day >= r.start && x.day <= r.end;
+  const monday = weekStart(x.week);
+  return monday >= r.start && shift(monday, 6) <= r.end;
+}
 export function planPath(root: string, path: string) {
   return (
     path.startsWith(root + "/") &&
@@ -132,6 +147,7 @@ type Details = Record<string, Detail>;
 export type Item = {
   projectId: string;
   taskId: string;
+  title?: string;
   areaAtSelection: string;
   bigRock: boolean;
   day: string;
@@ -143,6 +159,8 @@ export type Plan = {
   skipped: Record<string, string>;
   deferred: Record<string, string>;
   changes: { item: Item; to: string; at: string }[];
+  matrix?: Record<string, { title: string; q: number; rank: number }>;
+  resolved?: Record<string, string>;
   baseline?: Item[];
   closed?: string;
   report?: ReturnType<typeof import("./review").report>;
@@ -185,6 +203,27 @@ export class Planning {
   areas: Area[] = [];
   revision = 0;
   events = new Map<string, Result[]>();
+  openRocks() {
+    const outstanding = new Map<
+      string,
+      { area: string; day: string; week: string }
+    >();
+    const active = new Map(this.s.active.map((p) => [p.id, p]));
+    for (const plan of this.weeks.values())
+      if (!plan.closed)
+        for (const item of plan.items) {
+          if (!item.bigRock) continue;
+          const p = active.get(item.projectId),
+            t = p?.tasks.find((x) => x.id === item.taskId);
+          if (p && t && !t.done)
+            outstanding.set(t.id, {
+              area: this.effective(p, t),
+              day: item.day,
+              week: plan.week,
+            });
+        }
+    return [...outstanding.values()];
+  }
   results(start: string, end: string) {
     const last = new Map<string, Result>();
     for (const [, events] of [...this.events].sort(([x], [y]) =>
@@ -197,7 +236,7 @@ export class Planning {
         if (!e.done) last.delete(e.task);
         else if (date <= end) last.set(e.task, e);
       }
-    return [...last.values()];
+    return [...last.values()].sort((a, b) => a.at.localeCompare(b.at));
   }
   completionWrites(old: Project, p: Project, at = stamp()) {
     const writes: Write[] = [];
@@ -277,6 +316,12 @@ export class Planning {
     item: Pick<Item, "day" | "bigRock"> | null,
   ) {
     this.s.guard(p);
+    check(
+      ![...this.s.errors.keys()].some((path) =>
+        path.startsWith(this.path("weeks/").slice(0, -5)),
+      ),
+      "Resolve week file errors first",
+    );
     check(t.id && p.tasks.includes(t) && !t.done && !p.closed);
     const plan = this.get(w),
       existing = this.find(t.id);
@@ -303,9 +348,14 @@ export class Planning {
         projectId: p.id,
         taskId: t.id,
         at,
+        title: t.title,
         areaAtSelection: id,
       });
-      writes.push(this.write("weeks/" + w, { ...plan, items, skipped }));
+      const deferred = { ...plan.deferred };
+      delete deferred[p.id];
+      writes.push(
+        this.write("weeks/" + w, { ...plan, items, skipped, deferred }),
+      );
     }
     if (old && prev && (!item || old.week !== w)) {
       check(item || old.week === w);
@@ -330,6 +380,8 @@ export class Planning {
   }
   ingest(path: string, raw: string | null) {
     const key = path.slice(this.s.c.planning.length + 1, -5);
+    if (key.startsWith("weeks/") || key.startsWith("events/"))
+      weekStart(key.slice(-8));
     if (raw !== null && raw === this.raw.get(key)) return;
     this.index = undefined;
     this.revision++;
@@ -367,11 +419,26 @@ export class Planning {
           plan.skipped &&
           Array.isArray(plan.changes),
       );
+      check(
+        !plan.closed ||
+          (plan.report &&
+            Array.isArray(plan.report.rows) &&
+            Array.isArray(plan.report.results) &&
+            Array.isArray(plan.report.quadrants)),
+        "Invalid frozen report",
+      );
+      check(
+        plan.changes.every(
+          (x) => safe(x.item.taskId) && validDay(x.at.slice(0, 10)),
+        ) &&
+          (!plan.baseline || Array.isArray(plan.baseline)),
+      );
       unique(plan.items.map((i) => i.taskId));
       for (const i of plan.items)
         check(
           safe(i.taskId) &&
             safe(i.projectId) &&
+            (!i.areaAtSelection || safe(i.areaAtSelection)) &&
             (!i.day || (validDay(i.day) && week(i.day) === plan.week)) &&
             typeof i.bigRock === "boolean",
         );
@@ -392,6 +459,8 @@ export class Planning {
   }
   write(key: string, data: object): Write {
     const path = this.path(key);
+    if (key.startsWith("weeks/") || key.startsWith("events/"))
+      weekStart(key.slice(-8));
     check(!this.s.errors.has(path) && this.matches(path), "Check " + path);
     return {
       path,
