@@ -519,3 +519,29 @@
   color: var(--text-muted);
   opacity: 0.6;
 }
+
+.emos-root :is(.emos-card, .emos-task, .emos-topic):focus-within {
+  outline: 1px solid var(--interactive-accent);
+  outline-offset: -1px;
+}
+.emos-column-settings button.emos-column-action {
+  background: transparent;
+  box-shadow: none;
+  padding: 4px;
+}
+.emos-column-settings button.emos-column-action:hover {
+  background: var(--background-modifier-hover);
+}
+.emos-keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 7px 14px;
+}
+.emos-keys h4 {
+  grid-column: 1 / -1;
+  margin: 10px 0 2px;
+}
+.emos-keys kbd {
+  justify-self: start;
+}

@@ -1,3 +1,10 @@
+import {
+  focusControl,
+  keys,
+  moveFocus,
+  shortcuts,
+  toolbarKeys,
+} from "./keyboard";
 import { outline, splitLog } from "./rapid-log";
 import { recoveryBanner } from "./recovery-ui";
 import { ItemView, WorkspaceLeaf, setIcon } from "obsidian";
@@ -28,6 +35,8 @@ export function navigation(
   go: (mode: number) => void,
   inbox: (quick: boolean) => void,
 ) {
+  bar.setAttribute("role", "navigation");
+  bar.ariaLabel = "EMOS";
   const tab = (
     label: string,
     icon: string,
@@ -35,6 +44,7 @@ export function navigation(
     click: () => void,
   ) => {
     const button = btn(bar, "", click, index === mode ? "mod-cta" : "");
+    if (index === mode) button.setAttribute("aria-current", "page");
     const glyph = button.createSpan({ attr: { "aria-hidden": "true" } });
     setIcon(glyph, icon);
     button.createSpan({ text: label });
@@ -62,6 +72,39 @@ export class Board extends ItemView {
     private inbox: (board: Board, quick: boolean) => void,
   ) {
     super(leaf);
+    const el = this.contentEl;
+    const move = (step: number) =>
+      moveFocus(el, "[data-emos-entry],[data-emos-id]", step);
+    keys(el, {
+      "?": () => shortcuts(this.app),
+      "/": () => {
+        const input = el.querySelector<HTMLInputElement>("input[type=search]");
+        input?.focus();
+        input?.select();
+      },
+      Escape: () => this.focusNavigation(),
+      i: () => this.inbox(this, false),
+      q: () => this.inbox(this, true),
+      j: () => move(1),
+      k: () => move(-1),
+      ArrowDown: () => move(1),
+      ArrowUp: () => move(-1),
+      Home: () => this.focusFirst(),
+      End: () => this.focusFirst(true),
+    });
+  }
+  focusNavigation() {
+    focusControl(
+      this.contentEl.querySelector<HTMLElement>("[aria-current=page]"),
+    );
+  }
+  focusFirst(last = false) {
+    const cards = this.contentEl.querySelectorAll<HTMLElement>(
+      "[data-emos-entry],[data-emos-id]",
+    );
+    const card = cards[last ? cards.length - 1 : 0];
+    if (card) focusControl(card.querySelector("button"));
+    else this.focusNavigation();
   }
   getViewType() {
     return types[this.mode]!;
@@ -83,8 +126,8 @@ export class Board extends ItemView {
     const node = this.contentEl.querySelector<HTMLElement>(
       '[data-emos-id="' + id + '"]',
     );
-    node?.scrollIntoView({ block: "nearest" });
-    node?.querySelector("button")?.focus();
+    if (node) focusControl(node.querySelector("button"));
+    else this.focusFirst();
   }
   draw = () => {
     const el = this.contentEl,
@@ -92,6 +135,11 @@ export class Board extends ItemView {
 
     const old = el.querySelector(".emos-scroll");
     const focus = el.ownerDocument.activeElement;
+    const oldBar = el.querySelector(".emos-bar");
+    const toolbarIndex =
+      oldBar && oldBar.contains(focus)
+        ? Array.from(oldBar.querySelectorAll("button,input")).indexOf(focus!)
+        : -1;
     const focusedCard =
       focus && el.contains(focus)
         ? focus.closest<HTMLElement>(
@@ -112,17 +160,33 @@ export class Board extends ItemView {
     el.addClass("emos-root");
     const bar = el.createDiv("emos-bar");
     navigation(bar, s, this.mode, this.go, (quick) => this.inbox(this, quick));
+    toolbarKeys(bar);
     const search = bar.createEl("input", {
       placeholder: "Search…",
       type: "search",
     });
+    search.ariaLabel = "Search " + names[this.mode];
     search.value = this.filter;
-    search.oninput = () => {
+    search.onkeydown = (ev) => {
+      if (ev.isComposing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (!["Enter", "ArrowDown", "Escape"].includes(ev.key)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.key === "Escape") {
+        this.filter = "";
+        this.draw();
+      }
+      this.focusFirst();
+    };
+    search.oninput = (event) => {
+      if ("isComposing" in event && event.isComposing) return;
+      const start = search.selectionStart;
+      const end = search.selectionEnd;
       this.filter = search.value;
       this.draw();
-      const next = el.querySelector("input");
-      next?.focus();
-      next?.setSelectionRange(this.filter.length, this.filter.length);
+      el.querySelector<HTMLInputElement>(
+        "input[type=search]",
+      )?.setSelectionRange(start, end);
     };
     const area = el.createDiv("emos-scroll");
     recoveryBanner(s, area);
@@ -157,14 +221,20 @@ export class Board extends ItemView {
     else this.kanban(area, list);
     area.scrollTop = top;
     area.scrollLeft = left;
+    if (toolbarIndex >= 0) {
+      const controls = bar.querySelectorAll<HTMLElement>("button,input");
+      controls[toolbarIndex]?.focus({ preventScroll: true });
+    }
     if (position >= 0) {
       const key = focusId ? "id" : entryId ? "entry" : "task";
       const card = area.querySelector<HTMLElement>(
         "[data-emos-" + key + '="' + (focusId ?? entryId ?? taskId) + '"]',
       );
-      card
-        ?.querySelectorAll<HTMLElement>("button,input,select")
-        ?.[position]?.focus({ preventScroll: true });
+      const control = card?.querySelectorAll<HTMLElement>(
+        "button,input,select",
+      )[position];
+      if (control) focusControl(control);
+      else this.focusFirst();
     }
   };
   showInbox(area: HTMLElement, entries: Entry[]) {
@@ -199,6 +269,8 @@ export class Board extends ItemView {
       }
       const card = box.createDiv("emos-card");
       card.dataset.emosEntry = e.id;
+      card.setAttribute("role", "group");
+      card.ariaLabel = e.text;
       const log = outline(e.text);
       drag(card, s, { e });
       card.createEl("small", {
@@ -237,27 +309,40 @@ export class Board extends ItemView {
           "mod-cta",
         );
       }
+      const send = (kind: string, q = -1) =>
+        route(s, e, kind, q, () => focusNext(i));
+      const add = hasProjects ? () => send("add") : undefined;
+      const edit = () => s.openNote(e);
+      const skip = () => {
+        this.skip = entries.indexOf(e) + 1;
+        this.draw();
+        focusNext(0);
+      };
       btn(
         bar,
         "Send to matrix",
-        () => route(s, e, "new", -1, () => focusNext(i)),
+        () => send("new"),
         log.kind === "task" || log.kind === "project" ? "mod-cta" : "",
       );
       btn(
         bar,
         "Send to weekly note",
-        () => route(s, e, "week", -1, () => focusNext(i)),
+        () => send("week"),
         log.kind === "note" ? "mod-cta" : "",
       );
-      if (hasProjects)
-        btn(bar, "Add to project", () =>
-          route(s, e, "add", -1, () => focusNext(i)),
-        );
-      btn(bar, "Edit", () => s.openNote(e));
-      btn(bar, "Skip", () => {
-        this.skip = entries.indexOf(e) + 1;
-        this.draw();
-        focusNext(0);
+      if (add) btn(bar, "Add to project", add);
+      btn(bar, "Edit", edit);
+      btn(bar, "Skip", skip);
+      keys(card, {
+        t: () => send("new"),
+        w: () => send("week"),
+        a: add,
+        e: edit,
+        s: skip,
+        "1": () => send("new", 0),
+        "2": () => send("new", 1),
+        "3": () => send("new", 2),
+        "4": () => send("new", 3),
       });
     }
   }
@@ -279,7 +364,16 @@ export class Board extends ItemView {
       meta.createSpan({ text: "Open tasks" });
     const inspect = () => this.s.inspect(p, this.mode === 1);
     const title = btn(card, p.title, inspect, "emos-title");
+    keys(this.mode === 1 ? card : card.parentElement!, {
+      n: inspect,
+      o: () => open(this.s, p.path),
+      a: p.closed ? undefined : () => taskDialog(this.s, p),
+      c: p.closed ? undefined : () => closing(this.s, p),
+      r: p.closed ? () => closing(this.s, p) : undefined,
+      m: this.mode === 2 ? () => this.go(1, p.id) : undefined,
+    });
     if (this.mode === 1) {
+      keys(title, { "Shift+Enter": inspect });
       let pending: number | undefined;
       title.title = "Click for Kanban · Double-click or Shift+Enter for notes";
       title.onclick = (event) => {
@@ -339,6 +433,22 @@ export class Board extends ItemView {
         card.createEl("small", { cls: "emos-rank", text: String(i + 1) });
         this.topic(card, p);
         if (this.filter) return;
+        const reorder = (to: number) => {
+          if (to >= 0 && to < items.length && to !== i) move(p, q, to);
+        };
+        const transfer = (to: number) => {
+          if (to !== q) move(p, to, list.filter((x) => x.q === to).length);
+        };
+        keys(card, {
+          "Shift+ArrowUp": () => reorder(i - 1),
+          "Shift+ArrowDown": () => reorder(i + 1),
+          "Shift+Home": () => reorder(0),
+          "Shift+End": () => reorder(items.length - 1),
+          "1": () => transfer(0),
+          "2": () => transfer(1),
+          "3": () => transfer(2),
+          "4": () => transfer(3),
+        });
         drag(card, s, { p });
         drop(
           card,
@@ -381,6 +491,17 @@ export class Board extends ItemView {
       row.style.setProperty("--emos", s.c.colors[p.q]!);
       const topic = row.createDiv("emos-topic");
       this.topic(topic, p);
+      if (!p.closed) {
+        const across = (step: number) => {
+          if (
+            row.hasClass("emos-collapsed") &&
+            topic.querySelector<HTMLElement>(".emos-collapse")?.isShown()
+          )
+            row.removeClass("emos-collapsed");
+          moveFocus(row, ".emos-topic,.emos-task", step);
+        };
+        keys(row, { ArrowLeft: () => across(-1), ArrowRight: () => across(1) });
+      }
       btn(
         topic,
         "Expand or collapse",
@@ -417,11 +538,22 @@ export class Board extends ItemView {
             card.setText(t.title);
             continue;
           }
-          if (t.id) card.dataset.emosTask = t.id;
+          card.dataset.emosTask = t.id || p.id + ":" + t.line;
+          card.setAttribute("role", "group");
+          card.ariaLabel = p.title + " · " + name;
           drag(card, s, { p, t });
           const cb = card.createEl("input", { type: "checkbox" });
           cb.checked = t.done;
           cb.ariaLabel = "Complete " + t.title;
+          const changeColumn = (step: number) => {
+            const next = columns[columns.findIndex((c) => c.id === id) + step];
+            if (next) s.action(() => s.task(p, t.title, t, next.id));
+          };
+          keys(card, {
+            "Shift+ArrowLeft": () => changeColumn(-1),
+            "Shift+ArrowRight": () => changeColumn(1),
+            x: () => cb.click(),
+          });
           cb.onchange = () => {
             cb.checked = t.done;
             s.action(() =>

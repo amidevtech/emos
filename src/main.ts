@@ -1,3 +1,4 @@
+import { keys, shortcuts, toolbarKeys } from "./keyboard";
 import { openInbox, registerInbox, syncInbox } from "./native-inbox";
 import { Plugin, Notice, type View, MarkdownView } from "obsidian";
 import { Store, defaults, type Data } from "./store";
@@ -19,7 +20,19 @@ export default class Emos extends Plugin {
       (leaf) => new Details(leaf, s, (mode, id) => void this.show(mode, id)),
     );
     s.inspect = (p, toggle) => {
-      void showDetails(s, p.id, toggle).catch(
+      const origin = this.app.workspace.getActiveViewOfType(Board);
+      const id = p.id;
+      const back = origin
+        ? () => {
+            if (origin.leaf.view !== origin) {
+              void this.show(p.closed ? 3 : 2, id);
+              return;
+            }
+            this.app.workspace.setActiveLeaf(origin.leaf, { focus: true });
+            origin.focusProject(id);
+          }
+        : undefined;
+      void showDetails(s, p.id, toggle, back).catch(
         (err: unknown) => new Notice(String(err)),
       );
     };
@@ -86,6 +99,9 @@ export default class Emos extends Plugin {
           bars.delete(view);
           continue;
         }
+        const focused = Array.from(bar.children).indexOf(
+          bar.ownerDocument.activeElement!,
+        );
         bar.empty();
         navigation(
           bar,
@@ -99,10 +115,13 @@ export default class Emos extends Plugin {
                   type: types[mode]!,
                   active: true,
                 });
+              const board = view.leaf.view;
+              if (board instanceof Board) board.focusFirst();
             });
           },
           (quick) => inbox(view, quick),
         );
+        if (focused >= 0) bar.querySelectorAll("button")[focused]?.focus();
       }
     };
     const inbox = (target: View | null, quick: boolean) => {
@@ -122,6 +141,11 @@ export default class Emos extends Plugin {
         if (!s.alive || view.leaf.view !== view) return;
         if (!bars.has(view)) {
           const bar = view.containerEl.createDiv("emos-bar emos-editor-nav");
+          toolbarKeys(bar);
+          keys(bar, {
+            Escape: () => view.editor.focus(),
+            "?": () => shortcuts(this.app),
+          });
           view.contentEl.before(bar);
           bars.set(view, bar);
         }
@@ -134,6 +158,26 @@ export default class Emos extends Plugin {
       () => go(0),
       (quick) => inbox(null, quick),
     );
+    this.addCommand({
+      id: "keyboard-shortcuts",
+      name: "Keyboard shortcuts",
+      callback: () => shortcuts(this.app),
+    });
+    this.addCommand({
+      id: "focus-navigation",
+      name: "Focus navigation",
+      checkCallback: (checking) => {
+        const board = this.app.workspace.getActiveViewOfType(Board);
+        const editor = this.app.workspace.getActiveViewOfType(MarkdownView);
+        const bar = editor && bars.get(editor);
+        if (!board && !bar) return false;
+        if (!checking) {
+          if (board) board.focusNavigation();
+          else bar?.querySelector("button")?.focus();
+        }
+        return true;
+      },
+    });
     s.listeners.add(refreshBars);
     this.registerEvent(this.app.workspace.on("file-open", refreshBars));
     this.registerEvent(this.app.workspace.on("layout-change", refreshBars));
@@ -214,10 +258,11 @@ export default class Emos extends Plugin {
       await leaf.setViewState({ type, active: true });
     await w.revealLeaf(leaf);
 
-    if (id && leaf.view instanceof Board) {
+    if (!(leaf.view instanceof Board)) return;
+    if (id) {
       leaf.view.filter = "";
       leaf.view.draw();
       leaf.view.focusProject(id);
-    }
+    } else leaf.view.focusFirst();
   }
 }

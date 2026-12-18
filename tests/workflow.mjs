@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export { MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -937,4 +937,70 @@ test("weekly groups old and new notes by day, including late arrivals", () => {
     result,
     "# 2026-W51\n\n## Inbox Brain Dump\n\n### 2026-12-17\n\n- Plain\n- Project\n  - Nested\n- Late\n\n### 2026-12-18\n\n- Next\n- Next 2\n\n## Other\nKeep me\n",
   );
+});
+
+test("keyboard commands leave editing, modifiers, IME and repeated writes alone", () => {
+  const panel = new EventTarget();
+  let editing = false;
+  panel.closest = () => (editing ? {} : null);
+  let moves = 0,
+    jumps = 0;
+  M.keys(panel, { "Shift+ArrowLeft": () => moves++, j: () => jumps++ });
+  const press = (key, props = {}) =>
+    panel.dispatchEvent(
+      Object.assign(new Event("keydown", { cancelable: true }), {
+        key,
+        ...props,
+      }),
+    );
+  for (const extra of [
+    { metaKey: true },
+    { ctrlKey: true },
+    { altKey: true },
+    { isComposing: true },
+  ])
+    assert.equal(press("ArrowLeft", { shiftKey: true, ...extra }), true);
+  editing = true;
+  assert.equal(press("j"), true);
+  editing = false;
+  assert.equal(press("ArrowLeft", { shiftKey: true }), false);
+  press("ArrowLeft", { shiftKey: true, repeat: true });
+  press("j");
+  press("j", { repeat: true });
+  assert.equal(moves, 1);
+  assert.equal(jumps, 2);
+});
+
+test("horizontal task navigation advances from a task, vertical navigation uses its project", () => {
+  let focused;
+  const control = (project = false) => ({
+    contains: () => false,
+    hasAttribute: () => project,
+    matches: () => true,
+    isConnected: true,
+    scrollIntoView() {},
+    focus() {
+      focused = this;
+    },
+  });
+  const topic = control(true),
+    nextTopic = control(true);
+  const first = control(),
+    second = control();
+  const row = {
+    contains: (node) => node === topic,
+    querySelectorAll: () => [topic, first, second],
+  };
+  const active = { closest: () => row };
+  first.contains = (node) => node === active;
+  const doc = { activeElement: active };
+  row.ownerDocument = doc;
+  M.moveFocus(row, ".emos-topic,.emos-task", 1);
+  assert.equal(focused, second);
+  M.moveFocus(
+    { ownerDocument: doc, querySelectorAll: () => [topic, nextTopic] },
+    "[data-emos-id]",
+    1,
+  );
+  assert.equal(focused, nextTopic);
 });

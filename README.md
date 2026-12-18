@@ -14,6 +14,21 @@ Install `manifest.json`, `main.js` and `styles.css` in `.obsidian/plugins/emos/`
 - After the last task is completed, choose **Close project** or **Later**. Closed projects leave the active boards. Use **Closed → Reopen** to restore a project. Reopening retains task completion.
 - To edit notes in Markdown, choose **Open file** in the sidebar. Preserve the YAML properties, section markers, status tags and block IDs. Use one checkbox per task without nesting. Checking it moves it to Done. Unchecking restores the previous stage.
 
+## Keyboard
+
+Use **EMOS: Keyboard shortcuts** from the command palette or press **?** on a board. Assign a hotkey to **EMOS: Focus navigation** to reach the toolbar from the native Inbox editor. In that toolbar, Esc returns to writing. Board shortcuts are local to the focused view. The editor keeps its own keys.
+
+| Context | Keys |
+| --- | --- |
+| Boards | ↑/↓ or K/J for previous/next, Home/End for first/last, Tab/Shift+Tab for controls, Enter or Space to activate. Esc focuses the toolbar. Use ←/→ there, then Enter. |
+| Search | / selects search. Enter or ↓ focuses results. Esc in search clears the filter. |
+| Capture | I opens Inbox, Q starts Quick capture. |
+| Structured Inbox | 1–4 opens transfer to Q1–Q4, T opens the default Matrix form, W sends to the weekly note, A adds to a project, E edits, S skips. Review and confirm transfers. |
+| Matrix | 1–4 moves to the end of another quadrant. Shift+↑/↓ moves one place, Shift+Home/End moves to the top/bottom. Clear the filter first. Enter on a title jumps to Kanban. Shift+Enter toggles notes. |
+| Project or task | N shows notes, O opens the file, A adds a task, C requests closure, R requests reopening in Closed. Use Esc in project details to return. |
+| Kanban | ←/→ moves between project and tasks. Shift+←/→ moves a task one column, X toggles completion, Enter on a task title edits it. M locates the project in Matrix. |
+| Dialogs | Enter on a title submits. Cmd+Enter on macOS or Ctrl+Enter elsewhere confirms task, transfer or closure forms. Esc cancels. |
+
 ## Inbox and Structured Inbox
 
 Write directly in the note using your usual Obsidian shortcuts, links, lists and checkboxes. Obsidian saves your changes. The structured tab refreshes after each save.

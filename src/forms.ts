@@ -26,10 +26,48 @@ export function select(el: HTMLElement, items: string[], value = 0) {
   s.selectedIndex = value;
   return s;
 }
+// Dialog submissions can replace the original DOM nodes before the modal closes.
+function returnFocus() {
+  const active = activeDocument.activeElement as HTMLElement | null;
+  const root = active?.closest<HTMLElement>(
+    ".emos-root, .emos-detail, .emos-editor-nav",
+  );
+  if (!active || !root) return;
+  const card = active.closest<HTMLElement>(
+    "[data-emos-id],[data-emos-entry],[data-emos-task]",
+  );
+  const attribute = ["data-emos-id", "data-emos-entry", "data-emos-task"].find(
+    (name) => card?.hasAttribute(name),
+  );
+  const key = attribute && card?.getAttribute(attribute);
+  const controls = "button, input, select";
+  const index = Array.from((card ?? root).querySelectorAll(controls)).indexOf(
+    active,
+  );
+  return () => {
+    const doc = root.ownerDocument;
+    if (
+      !root.isConnected ||
+      doc.querySelector(".modal-container") ||
+      (doc.activeElement !== doc.body && doc.activeElement !== root)
+    )
+      return;
+    if (active.isConnected) return active.focus();
+    const target = key
+      ? root.querySelector("[" + attribute + '="' + key + '"]')
+      : root;
+    const control =
+      target?.querySelectorAll<HTMLElement>(controls)[index] ??
+      root.querySelector<HTMLElement>("[aria-current=page], button");
+    control?.focus();
+  };
+}
 export function dialog(app: App, title: string) {
+  const restore = returnFocus();
   const m = new Modal(app);
   m.setTitle(title);
   m.contentEl.addClass("emos-form");
+  if (restore) m.onClose = () => window.requestAnimationFrame(restore);
   m.open();
   return m;
 }
@@ -59,6 +97,10 @@ export function submit(
     },
     "mod-cta",
   );
+  m.scope.register(["Mod"], "Enter", (ev) => {
+    if (!ev.repeat && !ev.isComposing) b.click();
+    return false;
+  });
   return b;
 }
 export function ask(app: App, question: string) {
@@ -88,14 +130,14 @@ export function closing(s: Store, p: Project) {
     btn(m.contentEl, "Show tasks", () => {
       m.close();
       s.inspect(p);
-    });
+    }).focus();
     return;
   }
   if (complete(p) && !p.closed)
     m.contentEl.createDiv({
       text: "All tasks complete (" + p.tasks.length + ").",
     });
-  submit(m, s, p.closed ? "Reopen" : "Close project", () => s.close(p));
+  submit(m, s, p.closed ? "Reopen" : "Close project", () => s.close(p)).focus();
   btn(m.contentEl, "Later", () => m.close());
 }
 export function open(s: Store, path: string) {
@@ -124,7 +166,10 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
     () => s.task(p, input.value, t, columns[stage?.selectedIndex ?? 0]!.id),
   );
   input.onkeydown = (e) => {
-    if (e.key === "Enter") b.click();
+    if (e.key === "Enter" && !e.isComposing && !e.defaultPrevented) {
+      e.preventDefault();
+      if (!e.repeat) b.click();
+    }
   };
   input.focus();
 }
@@ -188,7 +233,7 @@ export function route(
     choice.hide();
     el.createEl("strong", { text: s.c.weeks + "/" + week(e.at) + ".md" });
   }
-  submit(m, s, "Move", async () => {
+  const move = submit(m, s, "Move", async () => {
     const target =
       kind === "add" ? projectList[choice.selectedIndex] : undefined;
     check(kind !== "add" || target, "Select a project");
@@ -205,4 +250,14 @@ export function route(
     );
     if (after) window.requestAnimationFrame(after);
   });
+  if (kind === "week") move.focus();
+  else if (kind === "add") choice.focus();
+  else {
+    title.onkeydown = (ev) => {
+      if (ev.key !== "Enter" || ev.isComposing || ev.defaultPrevented) return;
+      ev.preventDefault();
+      if (!ev.repeat) move.click();
+    };
+    title.focus();
+  }
 }

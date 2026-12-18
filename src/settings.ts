@@ -40,11 +40,14 @@ export class Settings extends PluginSettingTab {
         "Open tasks from removed columns appear in the first column. Completed tasks stay in the last column. Save to apply changes.",
       )
       .addButton((b) =>
-        b.setButtonText("Add column").onClick(() => {
-          columns.push({ id: "column-" + uid().replace(/-/g, ""), name: "" });
-          drawColumns();
-          list.querySelectorAll("input")[columns.length]?.focus();
-        }),
+        b
+          .setClass("emos-add-column")
+          .setButtonText("Add column")
+          .onClick(() => {
+            columns.push({ id: "column-" + uid().replace(/-/g, ""), name: "" });
+            drawColumns();
+            list.querySelectorAll("input")[columns.length]?.focus();
+          }),
       );
     const list = el.createDiv("emos-column-settings");
     const drawColumns = () => {
@@ -62,34 +65,47 @@ export class Settings extends PluginSettingTab {
         });
         if (fixed) return;
         const i = index - 1;
+        const focusColumn = (position: number) => {
+          if (!columns.length)
+            el.querySelector<HTMLButtonElement>(".emos-add-column")?.focus();
+          else {
+            const inputs = list.querySelectorAll("input");
+            inputs[Math.min(position + 1, columns.length)]?.focus();
+          }
+        };
         const move = (to: number) => {
           if (to < 0 || to >= columns.length) return;
           columns.splice(i, 1);
           columns.splice(to, 0, col);
           drawColumns();
+          focusColumn(to);
         };
         row
-          .addExtraButton((b) =>
+          .addButton((b) =>
             b
+              .setClass("emos-column-action")
               .setIcon("arrow-up")
               .setTooltip("Move up")
               .setDisabled(i === 0)
               .onClick(() => move(i - 1)),
           )
-          .addExtraButton((b) =>
+          .addButton((b) =>
             b
+              .setClass("emos-column-action")
               .setIcon("arrow-down")
               .setTooltip("Move down")
               .setDisabled(i === columns.length - 1)
               .onClick(() => move(i + 1)),
           )
-          .addExtraButton((b) =>
+          .addButton((b) =>
             b
+              .setClass("emos-column-action")
               .setIcon("trash-2")
               .setTooltip("Remove column")
               .onClick(() => {
                 columns.splice(i, 1);
                 drawColumns();
+                focusColumn(i);
               }),
           );
       });
