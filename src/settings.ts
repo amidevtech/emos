@@ -19,7 +19,13 @@ export class Settings extends PluginSettingTab {
       columns,
       colors: [...s.c.colors],
     };
-    for (const key of ["inbox", "projects", "weeks", "planning"] as const)
+    for (const key of [
+      "inbox",
+      "projects",
+      "weeks",
+      "planning",
+      "areasFolder",
+    ] as const)
       new Setting(el)
         .setName(
           {
@@ -27,6 +33,7 @@ export class Settings extends PluginSettingTab {
             projects: "Projects folder",
             weeks: "Weekly notes folder",
             planning: "Planning folder",
+            areasFolder: "Areas Folder",
           }[key],
         )
         .addText((t) =>
@@ -137,7 +144,9 @@ export class Settings extends PluginSettingTab {
     };
     drawColumns();
     new Setting(el)
-      .setDesc("Changing paths leaves existing files in place.")
+      .setDesc(
+        "Changing the areas folder copies existing areas. Other path changes leave existing files in place.",
+      )
       .addButton((b) =>
         b
           .setButtonText("Save")
@@ -149,15 +158,25 @@ export class Settings extends PluginSettingTab {
               if (
                 (c.inbox !== s.c.inbox ||
                   c.projects !== s.c.projects ||
+                  c.areasFolder !== s.c.areasFolder ||
                   c.planning !== s.c.planning ||
                   c.weeks !== s.c.weeks) &&
                 !(await ask(
                   this.app,
                   "Switch to these locations?\n" +
-                    [c.inbox, c.projects, c.weeks, c.planning].join("\n"),
+                    [
+                      c.inbox,
+                      c.projects,
+                      c.weeks,
+                      c.planning,
+                      c.areasFolder,
+                    ].join("\n"),
                 ))
               )
                 return;
+              const previous = s.c;
+              if (c.areasFolder !== previous.areasFolder)
+                await s.plan.copyAreasTo(c.areasFolder);
               s.data.config = {
                 ...c,
                 columns: columns.map(({ id, name }) => ({
@@ -166,7 +185,12 @@ export class Settings extends PluginSettingTab {
                 })),
                 colors: [...c.colors],
               };
-              await s.save();
+              try {
+                await s.save();
+              } catch (error) {
+                s.data.config = previous;
+                throw error;
+              }
               await s.rebuild();
               new Notice("Saved");
             }),

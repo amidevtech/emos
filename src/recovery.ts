@@ -206,7 +206,7 @@ export async function resumeJournal(s: Store, retry = true) {
     );
     if (j.source) await resolveDestination(s, w, j.source, retry);
     const now = await s.read(w.path);
-    if (!equalText(now, w.after)) {
+    if (!equalText(now, w.removeArea ? null : w.after)) {
       check(now === w.before, "Conflict. Compare the file " + w.path);
       await s.write(w);
     }

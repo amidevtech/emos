@@ -1,3 +1,4 @@
+import { parseYaml, stringifyYaml } from "obsidian";
 import {
   check,
   stamp,
@@ -126,6 +127,14 @@ export function fitsPeriod(
   const monday = weekStart(x.week);
   return monday >= r.start && shift(monday, 6) <= r.end;
 }
+export function areaFilePath(folder: string, path: string) {
+  return (
+    path.startsWith(folder + "/") &&
+    /^(?:(?:index|area-[\w-]+)\.json|[^/.][^/]*\.md)$/.test(
+      path.slice(folder.length + 1),
+    )
+  );
+}
 export function planPath(root: string, path: string) {
   return (
     path.startsWith(root + "/") &&
@@ -191,7 +200,45 @@ export class Planning {
   constructor(public s: Store) {}
   raw = new Map<string, string>();
   details = new Map<string, Details>();
-  areas: Area[] = [];
+  private legacyAreas: Area[] = [];
+  private areaFiles = new Map<string, Area>();
+  private areaOrder?: string[];
+  private notes = new Map<string, { area: Area; order: number }>();
+  private legacy() {
+    return this.areaOrder
+      ? this.areaOrder.map((id) => {
+          const a = this.areaFiles.get(id);
+          check(a, "Missing legacy area " + id);
+          return a;
+        })
+      : this.legacyAreas;
+  }
+  get areas() {
+    const notes = [...this.notes.values()]
+      .sort(
+        (a, b) => a.order - b.order || a.area.name.localeCompare(b.area.name),
+      )
+      .map((n) => n.area);
+    return [
+      ...notes,
+      ...this.legacy().filter((a) => !notes.some((n) => n.id === a.id)),
+    ];
+  }
+  get needsAreaMigration() {
+    return !!(this.areaOrder?.length || this.legacyAreas.length);
+  }
+  notePath(id: string) {
+    return [...this.notes].find(([, n]) => n.area.id === id)?.[0];
+  }
+  projectAreaFields(id: string) {
+    const path = this.notePath(id);
+    return {
+      emos_area: id ? JSON.stringify(id) : null,
+      emos_area_link: path
+        ? JSON.stringify("[[" + path.slice(0, -3) + "]]")
+        : null,
+    };
+  }
   revision = 0;
   events = new Map<string, Result[]>();
   openRocks() {
@@ -367,9 +414,91 @@ export class Planning {
     return this.s.c.planning + "/" + key + ".json";
   }
   matches(path: string) {
-    return planPath(this.s.c.planning, path);
+    return (
+      planPath(this.s.c.planning, path) ||
+      areaFilePath(this.s.c.areasFolder, path)
+    );
+  }
+  async loadFile(path: string, raw: string | null) {
+    if (raw && path.endsWith(".md")) {
+      const fm = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw);
+      const props = fm
+        ? (parseYaml(fm[1]!) as Record<string, unknown> | null)
+        : null;
+      if (props?.emos_type === "area" && props.emos_id == null) {
+        const after = raw.replace(
+          /^(---\r?\n)/,
+          (_, line: string) => line + "emos_id: " + uid() + line.slice(3),
+        );
+        await this.s.write({ path, before: raw, after });
+        return;
+      }
+    }
+    this.ingest(path, raw);
   }
   ingest(path: string, raw: string | null) {
+    if (areaFilePath(this.s.c.areasFolder, path)) {
+      if (path.endsWith(".md")) {
+        this.notes.delete(path);
+        this.raw.delete(path);
+        this.revision++;
+        if (!raw) return;
+        const fm = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw);
+        if (!fm) return;
+        const f = parseYaml(fm[1]!) as Record<string, unknown>;
+        if (f?.emos_type !== "area") return;
+        check(
+          f.emos_name == null || typeof f.emos_name === "string",
+          "Invalid area name",
+        );
+        const name = f.emos_name ?? path.split("/").at(-1)!.slice(0, -3);
+        const a = area(name);
+        Object.assign(a, {
+          id: f.emos_id,
+          code: f.emos_code ?? "",
+          goals: f.emos_goals ?? a.goals,
+          since: f.emos_since ?? today(),
+          pause: f.emos_pause ?? "",
+          stale: f.emos_stale ?? 0,
+        });
+        if (f.emos_archived) a.archived = true;
+        validateAreas([a]);
+        this.notes.set(path, {
+          area: a,
+          order: Number(f.emos_order ?? Number.MAX_SAFE_INTEGER),
+        });
+        this.raw.set(path, raw);
+        return;
+      }
+      const name = path.slice(this.s.c.areasFolder.length + 1, -5);
+      if (raw === null) {
+        this.raw.delete(path);
+        if (name === "index") this.areaOrder = undefined;
+        else this.areaFiles.delete(name.slice(5));
+      } else {
+        const data = JSON.parse(raw) as {
+          schema: number;
+          order?: string[];
+          area?: Area;
+        };
+        check(data.schema === 1);
+        if (name === "index") {
+          check(Array.isArray(data.order) && data.order.every(safe));
+          unique(data.order);
+          this.areaOrder = data.order;
+        } else {
+          check(
+            data.area && data.area.id === name.slice(5),
+            "Area ID must match its filename",
+          );
+          validateAreas([data.area]);
+          this.areaFiles.set(data.area.id, data.area);
+        }
+        this.raw.set(path, raw);
+      }
+      this.revision++;
+      return;
+    }
     const key = path.slice(this.s.c.planning.length + 1, -5);
     if (key.startsWith("weeks/") || key.startsWith("events/"))
       weekStart(key.slice(-8));
@@ -380,7 +509,7 @@ export class Planning {
       this.raw.delete(key);
       if (key.startsWith("events/")) this.events.delete(key.slice(7));
       if (key.startsWith("weeks/")) this.weeks.delete(key.slice(6));
-      if (key === "areas") this.areas = [];
+      if (key === "areas") this.legacyAreas = [];
       if (key.startsWith("tasks/")) this.details.delete(key.slice(6));
       return;
     }
@@ -394,11 +523,13 @@ export class Planning {
     if (key === "areas") {
       validateAreas(d.areas);
       // Older files may still contain the removed group field.
-      this.areas = d.areas.map((area: Area & { group?: string }) => {
-        const current = { ...area };
-        delete current.group;
-        return current;
-      });
+      this.legacyAreas = ("migratedToNotes" in d ? [] : d.areas).map(
+        (area: Area & { group?: string }) => {
+          const current = { ...area };
+          delete current.group;
+          return current;
+        },
+      );
     }
     if (key.startsWith("tasks/")) {
       for (const [id, v] of Object.entries(d.tasks)) {
@@ -466,10 +597,134 @@ export class Planning {
   }
   async saveAreas(areas: Area[]) {
     validateAreas(areas);
-    await this.s.start({
-      operation: uid(),
-      writes: [this.write("areas", { areas })],
-    });
+    check(
+      ![...this.s.errors.keys()].some((path) =>
+        areaFilePath(this.s.c.areasFolder, path),
+      ),
+      "Resolve Area file errors first",
+    );
+    const writes: Write[] = [],
+      reserved = new Set<string>(),
+      destinations = new Map<string, string>();
+    for (const [order, a] of areas.entries()) {
+      const stem =
+        a.name
+          .replace(/[\\/:*?"<>|#[\]^]/g, " ")
+          .trim()
+          .replace(/^[.]+|[. ]+$/g, "") || "Area";
+      let path = this.notePath(a.id);
+      if (!path) {
+        path = this.s.c.areasFolder + "/" + stem + ".md";
+        if (this.s.file(path) || reserved.has(path.toLowerCase()))
+          path = path.slice(0, -3) + "-" + a.id + ".md";
+      }
+      reserved.add(path.toLowerCase());
+      destinations.set(a.id, path);
+      const before = this.raw.get(path) ?? null;
+      const old = this.notes.get(path);
+      if (
+        old &&
+        old.order === order &&
+        JSON.stringify(old.area) === JSON.stringify(a)
+      )
+        continue;
+      const fm =
+        before && /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(before);
+      const props = fm ? (parseYaml(fm[1]!) as Record<string, unknown>) : {};
+      const metadata = {
+        ...props,
+        emos_type: "area",
+        emos_id: a.id,
+        emos_name: a.name,
+        emos_order: order,
+        emos_code: a.code,
+        emos_since: a.since,
+        emos_goals: a.goals,
+        emos_pause: a.pause,
+        emos_stale: a.stale,
+        emos_archived: !!a.archived,
+      };
+      const after =
+        "---\n" +
+        stringifyYaml(metadata).trimEnd() +
+        "\n---\n" +
+        (fm ? before.slice(fm[0].length) : "\n# " + a.name + "\n");
+      writes.push({ path, before, after });
+    }
+    for (const [path, n] of this.notes)
+      if (!areas.some((a) => a.id === n.area.id))
+        writes.push({
+          path,
+          before: this.raw.get(path)!,
+          after: "",
+          removeArea: true,
+        });
+    if (this.needsAreaMigration) {
+      for (const p of this.s.projects) {
+        const path = p.area && destinations.get(p.area);
+        if (path)
+          writes.push({
+            path: p.path,
+            before: p.raw,
+            after: fields(p.raw, {
+              emos_area_link: JSON.stringify("[[" + path.slice(0, -3) + "]]"),
+            }),
+          });
+      }
+    }
+    if (this.legacyAreas.length)
+      writes.push(
+        this.write("areas", { areas: this.legacyAreas, migratedToNotes: true }),
+      );
+    if (this.areaOrder?.length) {
+      const path = this.s.c.areasFolder + "/index.json";
+      writes.push({
+        path,
+        before: this.raw.get(path)!,
+        after: JSON.stringify({ schema: 1, order: [] }),
+      });
+    }
+    if (writes.length) await this.s.start({ operation: uid(), writes });
+  }
+  async copyAreasTo(folder: string) {
+    if (this.needsAreaMigration) await this.saveAreas(this.areas);
+    const files = [...this.raw]
+      .filter(([path]) => this.notes.has(path))
+      .map(([path, content]) => ({
+        source: path,
+        path: folder + path.slice(this.s.c.areasFolder.length),
+        content,
+      }));
+    for (const { source, path, content } of files) {
+      check(
+        (await this.s.read(source)) === content,
+        "Area files changed. Rebuild index and retry.",
+      );
+      const existing = await this.s.read(path);
+      check(
+        existing === null || existing === content,
+        "Area file already exists at " + path,
+      );
+    }
+    for (const { path, content } of files) {
+      if ((await this.s.read(path)) === null) {
+        await this.s.ensure(path);
+        await this.s.vault.create(path, content);
+      }
+      check((await this.s.read(path)) === content, "Could not verify " + path);
+    }
+    const writes: Write[] = [];
+    for (const project of this.s.projects) {
+      const source = project.area && this.notePath(project.area);
+      if (!source) continue;
+      const link = folder + source.slice(this.s.c.areasFolder.length, -3);
+      const after = fields(project.raw, {
+        emos_area_link: JSON.stringify("[[" + link + "]]"),
+      });
+      if (after !== project.raw)
+        writes.push({ path: project.path, before: project.raw, after });
+    }
+    if (writes.length) await this.s.start({ operation: uid(), writes });
   }
   role(t: Task) {
     return this.s.c.roles[this.s.columnFor(t).id];
@@ -514,7 +769,10 @@ export class Planning {
     return (
       [...this.s.files.values()].some((p) => p.area === id) ||
       [...this.raw].some(
-        ([k, r]) => k !== "areas" && r.includes(JSON.stringify(id)),
+        ([k, r]) =>
+          k !== "areas" &&
+          !areaFilePath(this.s.c.areasFolder, k) &&
+          r.includes(JSON.stringify(id)),
       )
     );
   }
@@ -526,7 +784,7 @@ export class Planning {
         return {
           path: p.path,
           before: p.raw,
-          after: fields(p.raw, { emos_area: id ? JSON.stringify(id) : null }),
+          after: fields(p.raw, this.projectAreaFields(id)),
         };
       });
     if (!writes.length) return;

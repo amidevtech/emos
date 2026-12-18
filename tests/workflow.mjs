@@ -21,7 +21,7 @@ const result = await build({
         }));
         b.onLoad({ filter: /.*/, namespace: "mock" }, () => ({
           contents:
-            'export class Modal{};export class TFile{};export class TFolder{};export class MarkdownView{};export class Notice{};export const normalizePath=x=>x;export const parseYaml=s=>Object.fromEntries(s.split("\\n").map(line=>{const [key,...v]=line.split(": ");const raw=v.join(": ").trim();try{return [key,JSON.parse(raw)]}catch{return [key,raw]}}))',
+            'export const stringifyYaml=o=>Object.entries(o).map(([k,v])=>k+": "+JSON.stringify(v)).join("\\n");export class Modal{};export class TFile{};export class TFolder{};export class MarkdownView{};export class Notice{};export const normalizePath=x=>x;export const parseYaml=s=>Object.fromEntries(s.split("\\n").map(line=>{const [key,...v]=line.split(": ");const raw=v.join(": ").trim();try{return [key,JSON.parse(raw)]}catch{return [key,raw]}}))',
         }));
       },
     },
@@ -49,6 +49,7 @@ function setup() {
     {
       vault,
       fileManager: {
+        trashFile: file => files.delete(file.path),
         renameFile: (file, to) => {
           assert(!files.has(to));
           files.set(to, files.get(file.path));
@@ -1152,7 +1153,7 @@ assert.deepEqual(s.active.map(p=>[p.id,p.rank,p.q]),before)
 await s.plan.saveAreas(areas.map(a=>({...a,name:"New "+a.name})))
 assert.equal(M.scores(s.plan,start).find(x=>x.id===areas[4].id).name,"Security Leader")
 })
-test("legacy area groups disappear on save without changing IDs or order", async () => {
+test("legacy areas migrate to separate files without changing IDs or order", async () => {
   const { s, files } = setup();
   const areas = [M.area("Security"), M.area("Delivery")];
   const path = s.plan.path("areas");
@@ -1164,6 +1165,34 @@ test("legacy area groups disappear on save without changing IDs or order", async
   await s.refresh(path);
   assert.deepEqual(s.plan.areas, areas);
   assert.equal(files.get(path), original);
-  await s.plan.saveAreas(s.plan.areas);
-  assert.deepEqual(JSON.parse(files.get(path)).areas, areas);
+  await s.rebuild();
+  assert.deepEqual(s.plan.areas, areas);
+  for(const a of areas) assert.ok(files.get(defaults.areasFolder+"/"+a.name+".md").includes(a.id));
 });
+test("area folder copies preserve order and removed areas stay removed", async () => {
+  const { s, files } = setup();
+  const a = M.area("Security"), b = M.area("Delivery");
+  await s.plan.saveAreas([a, b]);
+  assert.equal(s.plan.used(b.id), false);
+  await s.plan.saveAreas([a]);
+  assert.equal(files.has(defaults.areasFolder+"/Delivery.md"), false);
+  await s.plan.copyAreasTo("Work/Areas");
+  s.data.config = { ...s.c, areasFolder: "Work/Areas" };
+  s.vault.getFiles = () => [...files.keys()].map(path => ({ path }));
+  await s.rebuild();
+  assert.deepEqual(s.plan.areas, [a]);
+  assert.ok(files.has(defaults.areasFolder+"/Security.md"));
+});
+test("manual area note gets a stable ID and preserves project links on settings edits",async()=>{
+const {s,files}=setup(),path=defaults.areasFolder+"/Security.md",body="\n## Projects\n\n- [[Pen tests]]\n"
+files.set(path,"---\nemos_type: area\nowner: Ola\n---\n"+body)
+await s.refresh(path)
+const a=s.plan.areas[0]
+assert.equal(a.name,"Security")
+await s.plan.saveAreas([{...a,code:"SEC"}])
+assert.ok(files.get(path).endsWith(body))
+assert.match(files.get(path),/owner: .*Ola/)
+const p=await add(s)
+await s.plan.assign([p],a.id)
+assert.match(files.get(p.path),/\[\[EMOS\/Areas\/Security\]\]/)
+})

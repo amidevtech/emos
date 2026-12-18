@@ -311,7 +311,11 @@ export function fields(raw: string, changes: Record<string, string | null>) {
       const stop = lines.indexOf("---", 1);
       const i = lines.findIndex((l, n) => n < stop && l.startsWith(key + ":"));
       check(
-        stop > 0 && (i > 0 || key === "emos_closed" || key === "emos_area"),
+        stop > 0 &&
+          (i > 0 ||
+            key === "emos_closed" ||
+            key === "emos_area" ||
+            key === "emos_area_link"),
         "Check the YAML properties",
       );
       if (i < 0) {

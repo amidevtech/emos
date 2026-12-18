@@ -1,3 +1,4 @@
+import { open as openNote } from "./forms";
 import { cycle, area, template, today, shift, type Area } from "./planning";
 import { caption, ask, btn, dialog, submit, select, areaSelect } from "./forms";
 import { check, uid, type Project } from "./model";
@@ -222,6 +223,8 @@ export function areaSettings(parent: HTMLElement, s: Store) {
           .join(" · "),
       });
       const row = line.createDiv("emos-tools");
+      const note = s.plan.notePath(a.id);
+      if (note) btn(row, "Open note", () => openNote(s, note));
       btn(row, "Edit", () => edit(a));
       for (const offset of [-1, 1]) {
         const move = btn(row, offset < 0 ? "↑" : "↓", () =>
