@@ -545,36 +545,497 @@
 .emos-keys kbd {
   justify-self: start;
 }
-.emos-tools {display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:6px 0}
-.emos-form label {display:grid;gap:4px;font-size:var(--font-ui-small);color:var(--text-muted)}
-.emos-form label:has(input[type=checkbox]) {display:flex;justify-content:space-between}
-.emos-plan {container-type:inline-size;max-width:1180px;margin:auto;padding:12px}
-.emos-layout {display:flex;align-items:flex-start;gap:16px}
-.emos-roles {width:clamp(190px,29%,320px);display:grid;gap:6px}
-.emos-roles button,.emos-action .emos-title {white-space:normal;height:auto;text-align:left;justify-content:start;padding:7px;width:100%;overflow-wrap:anywhere}
-.emos-roles summary {cursor:pointer;color:var(--text-muted);padding:10px 0}
-.emos-agenda {flex:1;min-width:0}
-.emos-summary {background:var(--background-secondary);padding:14px;border-radius:10px;margin:12px 0;font-size:var(--font-ui-small);line-height:1.8}
-.emos-action {border:1px solid var(--background-modifier-border);border-left:3px solid var(--emos);padding:8px 12px;border-radius:9px;display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
-.emos-action>div:first-child {flex:1;min-width:min(160px,100%)}
-.emos-action small {color:var(--text-muted)}
-.emos-action .emos-title {display:block;background:transparent;box-shadow:none;padding-left:0}
-@container(max-width:620px){.emos-roles{width:100%}.emos-layout:not(.emos-drill) .emos-roles:not([style*="display: none"])+.emos-agenda,.emos-drill .emos-roles{display:none}}
-.emos-task {flex-wrap:wrap}
-.emos-task .emos-title {flex:1;min-width:0}
-.emos-task .emos-tools {flex:0 0 100%;min-width:0;padding:0;gap:3px}
-.emos-task .emos-tools button,.emos-action .emos-tools button {font-size:var(--font-ui-smaller);min-height:23px;height:auto;padding:3px 6px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
-.emos-plan table {width:100%;font-size:var(--font-ui-small);border-spacing:0}
-.emos-plan :is(th,td) {text-align:left;padding:7px;border-bottom:1px solid var(--background-modification-border,var(--background-modifier-border))}
-.emos-root .emos-compact .emos-collapse {display:inline-flex}
-.emos-compact .emos-row>div {padding:5px}
-.emos-compact .emos-task {padding:4px;gap:3px}
-.emos-compact .emos-task+.emos-task {margin-top:3px}
-.emos-compact .emos-collapsed .emos-cell {display:none}
-.emos-compact .emos-collapsed .emos-topic {grid-column:1/-1;display:flex;gap:8px;align-items:center}
-.emos-compact .emos-single .emos-topic .emos-title {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-@media (hover:hover) {
- .emos-compact .emos-task:not(:hover,:focus-within) .emos-tools,
- .emos-compact .emos-topic:not(:hover,:focus-within) button:not(.emos-title,.emos-collapse) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+.emos-tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 6px 0;
 }
-@container(max-width:680px){.emos-root .emos-compact .emos-cell:empty {display:block;min-height:30px}}
+.emos-form label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+.emos-form label:has(input[type="checkbox"]) {
+  display: flex;
+  justify-content: space-between;
+}
+.emos-plan {
+  container-type: inline-size;
+  max-width: 1180px;
+  margin: auto;
+  padding: 12px;
+}
+.emos-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.emos-roles {
+  width: clamp(190px, 29%, 320px);
+  display: grid;
+  gap: 6px;
+}
+.emos-roles button,
+.emos-action .emos-title {
+  white-space: normal;
+  height: auto;
+  text-align: left;
+  justify-content: start;
+  padding: 7px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.emos-roles summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 10px 0;
+}
+.emos-agenda {
+  flex: 1;
+  min-width: 0;
+}
+.emos-summary {
+  background: var(--background-secondary);
+  padding: 14px;
+  border-radius: 10px;
+  margin: 12px 0;
+  font-size: var(--font-ui-small);
+  line-height: 1.8;
+}
+.emos-action {
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid var(--emos);
+  padding: 8px 12px;
+  border-radius: 9px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.emos-action > div:first-child {
+  flex: 1;
+  min-width: min(160px, 100%);
+}
+.emos-action small {
+  color: var(--text-muted);
+}
+.emos-action .emos-title {
+  display: block;
+  background: transparent;
+  box-shadow: none;
+  padding-left: 0;
+}
+@container (max-width:620px) {
+  .emos-roles {
+    width: 100%;
+  }
+  .emos-layout:not(.emos-drill)
+    .emos-roles:not([style*="display: none"])
+    + .emos-agenda,
+  .emos-drill .emos-roles {
+    display: none;
+  }
+}
+.emos-task {
+  flex-wrap: wrap;
+}
+.emos-task .emos-title {
+  flex: 1;
+  min-width: 0;
+}
+.emos-task .emos-tools {
+  flex: 0 0 100%;
+  min-width: 0;
+  padding: 0;
+  gap: 3px;
+}
+.emos-task .emos-tools button,
+.emos-action .emos-tools button {
+  font-size: var(--font-ui-smaller);
+  min-height: 23px;
+  height: auto;
+  padding: 3px 6px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.emos-plan table {
+  width: 100%;
+  font-size: var(--font-ui-small);
+  border-spacing: 0;
+}
+.emos-plan :is(th, td) {
+  text-align: left;
+  padding: 7px;
+  border-bottom: 1px solid
+    var(--background-modification-border, var(--background-modifier-border));
+}
+.emos-root .emos-compact .emos-collapse {
+  display: inline-flex;
+}
+.emos-compact .emos-row > div {
+  padding: 5px;
+}
+.emos-compact .emos-task {
+  padding: 4px;
+  gap: 3px;
+}
+.emos-compact .emos-task + .emos-task {
+  margin-top: 3px;
+}
+.emos-compact .emos-collapsed .emos-cell {
+  display: none;
+}
+.emos-compact .emos-collapsed .emos-topic {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.emos-compact .emos-single .emos-topic .emos-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (hover: hover) {
+  .emos-compact .emos-task:not(:hover, :focus-within) .emos-tools,
+  .emos-compact
+    .emos-topic:not(:hover, :focus-within)
+    button:not(.emos-title, .emos-collapse) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    padding: 0;
+  }
+}
+@container (max-width:680px) {
+  .emos-root .emos-compact .emos-cell:empty {
+    display: block;
+    min-height: 30px;
+  }
+}
+
+/* Form hierarchy and area management */
+.emos-form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 4px;
+}
+.emos-form .emos-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+}
+.emos-form label,
+.emos-areas label,
+.emos-source > small {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+}
+.emos-form :is(input:not([type="checkbox"]), select, textarea),
+.emos-areas input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding-inline: 11px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-primary);
+  border-radius: 9px;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+}
+.emos-form select {
+  padding-right: 30px;
+  text-overflow: ellipsis;
+}
+.emos-form :is(input, textarea, select):focus {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 3px var(--emos-accent);
+}
+.emos-form input[type="checkbox"] {
+  width: var(--checkbox-size);
+  flex: none;
+}
+.emos-form .emos-source {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--emos-soft);
+  border-inline-start: 3px solid var(--interactive-accent);
+}
+.emos-source .emos-text {
+  padding: 0;
+  margin-top: 5px;
+  background: none;
+  max-height: 22vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.emos-form > button.mod-cta {
+  min-height: 36px;
+  border-radius: 9px;
+}
+.emos-form > strong + small {
+  margin-top: -12px;
+}
+.emos-areas {
+  margin-block: 28px 16px;
+  container-type: inline-size;
+}
+.emos-area-header,
+.emos-area-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.emos-area-header h3 {
+  margin: 0;
+}
+.emos-areas p {
+  font-size: var(--font-ui-small);
+  line-height: 1.55;
+  color: var(--text-muted);
+  margin: 8px 0;
+}
+.emos-areas > .emos-tools {
+  align-items: end;
+  gap: 8px;
+  padding: 12px 0;
+}
+.emos-areas label {
+  flex: 1 1 200px;
+}
+.emos-areas button {
+  border-radius: 8px;
+  min-height: 31px;
+  font-size: var(--font-ui-small);
+}
+.emos-area-list {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.emos-area-list > p {
+  padding: 8px 14px;
+}
+.emos-area-line {
+  padding: 10px 12px;
+  gap: 6px;
+}
+.emos-area-line + .emos-area-line {
+  border-top: 1px solid var(--background-modifier-border);
+}
+.emos-area-line:hover {
+  background: var(--background-secondary);
+}
+.emos-area-line button.emos-area-info {
+  flex: 1 1 165px;
+  justify-content: start;
+  text-align: left;
+  white-space: normal;
+  height: auto;
+  min-width: 0;
+  gap: 10px;
+  background: transparent;
+  box-shadow: none;
+  padding: 3px;
+  overflow-wrap: anywhere;
+}
+.emos-area-info small {
+  display: block;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+.emos-area-code {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.emos-area-line .emos-tools {
+  gap: 4px;
+  padding: 0;
+}
+.emos-area-line .emos-tools button {
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding-inline: 7px;
+}
+.emos-area-line .emos-tools button:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.emos-area-line button:disabled {
+  opacity: 0.35;
+}
+.emos-areas > .emos-tools:last-child button {
+  box-shadow: none;
+  background: var(--background-secondary);
+  font-size: var(--font-ui-smaller);
+}
+/* Weekly planning */
+.emos-plan > .emos-tools:first-child {
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.emos-plan > .emos-tools:first-child strong {
+  margin-inline: auto 6px;
+  font-variant-numeric: tabular-nums;
+}
+.emos-overview {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 1px;
+  background: var(--emos-line);
+  border: 1px solid var(--emos-line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.emos-overview > div {
+  display: grid;
+  align-content: space-between;
+  gap: 5px;
+  background: var(--emos-panel);
+  padding: 11px 14px;
+}
+.emos-overview small,
+.emos-mix {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.emos-overview strong {
+  font-size: 1.35em;
+  font-variant-numeric: tabular-nums;
+}
+.emos-overview > div:nth-child(2) strong {
+  color: var(--text-accent);
+}
+.emos-mix {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 2px 20px;
+}
+.emos-mix span + span::before {
+  content: "";
+  display: inline-block;
+  background: var(--emos);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+.emos-plan .emos-layout {
+  gap: 22px;
+}
+.emos-roles details[open] {
+  display: grid;
+  gap: 6px;
+}
+.emos-roles details > div + div {
+  margin-top: 6px;
+}
+.emos-roles summary {
+  font-weight: 600;
+}
+.emos-root .emos-roles button.emos-role-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 12px;
+  background: var(--emos-panel);
+  border: 1px solid var(--emos-line);
+  border-radius: 11px;
+  color: var(--text-normal);
+  line-height: 1.4;
+}
+.emos-root .emos-roles button.emos-role-card.mod-cta {
+  background: var(--emos-accent);
+  border-color: var(--interactive-accent);
+}
+.emos-role-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.emos-role-heading strong {
+  font-size: var(--font-ui-small);
+}
+.emos-role-heading span,
+.emos-agenda h4 span {
+  border-radius: 6px;
+  background: var(--emos-soft);
+  padding: 2px 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.emos-role-card small {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.emos-agenda h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 9px;
+  font-size: var(--font-ui-small);
+}
+.emos-agenda > .emos-tools:empty {
+  display: none;
+}
+.emos-root .emos-action button.emos-title:not(.mod-cta) {
+  background: transparent;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  padding: 3px 0;
+}
+.emos-action:hover,
+.emos-action:focus-within {
+  background: var(--emos-soft);
+}
+.emos-action small {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+@container (min-width:621px) {
+  .emos-root .emos-agenda button.emos-back-areas {
+    display: none;
+  }
+}
+@container (max-width:760px) {
+  .emos-overview {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .emos-overview > div {
+    padding: 9px;
+  }
+}
+@container (max-width:360px) {
+  .emos-overview {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

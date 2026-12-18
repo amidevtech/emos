@@ -1,7 +1,7 @@
 import { review } from "./review";
 import { field } from "./areas";
 import type { Store } from "./store";
-import { select, ask, btn, dialog, submit, taskDialog } from "./forms";
+import { caption, select, ask, btn, dialog, submit, taskDialog } from "./forms";
 import { keys, moveFocus } from "./keyboard";
 import { week, type Project, type Task } from "./model";
 import { today, monday, shift, cycle, fitsPeriod } from "./planning";
@@ -199,6 +199,8 @@ export function planControls(
         .join(" · "),
       follow,
     );
+  for (const button of Array.from(tools.querySelectorAll("button")))
+    if (button.ariaLabel) button.title = button.ariaLabel;
   keys(card, { f: follow, w: wAction, b: star, t: now, p: details });
 }
 export function planningView(
@@ -278,15 +280,12 @@ export function planningView(
       .map((t) => ({ p, t, id: api.effective(p, t), item: items.get(t.id) })),
   );
   const inWeek = (d?: string) => !!d && week(d) === w;
-  el.createEl("small", {
-    text:
-      tasks.filter(
-        (x) => api.waiting(x.t) && inWeek(api.detail(x.p, x.t).follow),
-      ).length +
-      " contacts · " +
-      tasks.filter((x) => inWeek(api.booking(x.p, x.t))).length +
-      " reservations",
-  });
+  const contacts = tasks.filter(
+    (x) => api.waiting(x.t) && inWeek(api.detail(x.p, x.t).follow),
+  ).length;
+  const reservations = tasks.filter((x) =>
+    inWeek(api.booking(x.p, x.t)),
+  ).length;
   const lastReview = [...api.weeks.values()]
     .filter((x) => x.week < w && x.closed && x.matrix)
     .sort((a, b) => b.week.localeCompare(a.week))[0];
@@ -308,14 +307,6 @@ export function planningView(
       s.action(() => api.save({ ...plan, baseline: plan.items })),
     );
   const rocks = selected.filter((x) => x.item?.bigRock);
-  el.createDiv({
-    text:
-      rocks.length +
-      " Big Rocks · " +
-      (selected.length - rocks.length) +
-      " ordinary" +
-      (selected.some((x) => x.p.q === 1) ? "" : " · No Q2 planned"),
-  });
   const urgent = projects.filter(
     (p) =>
       p.q === 0 &&
@@ -323,22 +314,35 @@ export function planningView(
       !plan.resolved?.[p.id] &&
       !plan.items.some((i) => i.projectId === p.id),
   );
-  el.createDiv({
-    cls: "emos-summary",
-    text: [
-      urgent.length + " Q1 undecided",
-      selected.length + " planned",
-      ...[0, 1, 2, 3].map(
-        (q) =>
-          "Q" + (q + 1) + " · " + selected.filter((x) => x.p.q === q).length,
-      ),
-    ].join("    /    "),
-  });
+  const overview = el.createDiv("emos-overview");
+  for (const [label, value] of [
+    ["Planned", selected.length],
+    ["Big Rocks", rocks.length],
+    ["Other tasks", selected.length - rocks.length],
+    ["Contacts", contacts],
+    ["Reservations", reservations],
+    ["Q1 undecided", urgent.length],
+  ] as const) {
+    const stat = overview.createDiv();
+    stat.createEl("small", { text: label });
+    stat.createEl("strong", { text: String(value) });
+  }
+  const mix = el.createDiv("emos-mix");
+  mix.createSpan({ text: "Planned by quadrant" });
+  for (const q of [0, 1, 2, 3]) {
+    const n = selected.filter((x) => x.p.q === q).length;
+    const chip = mix.createSpan({ text: "Q" + (q + 1) + " · " + n });
+    chip.style.setProperty("--emos", s.c.colors[q]!);
+  }
+  if (!selected.some((x) => x.p.q === 1))
+    mix.createEl("small", { text: "No important, non-urgent tasks planned" });
   function reason(id: string, area: boolean) {
     const m = dialog(s.app, area ? "Skip area this week" : "Defer Q1"),
       input = m.contentEl.createEl("input", {
         placeholder: "Reason (optional)",
       });
+    caption(input, "Reason (optional)");
+    input.placeholder = "What led to this decision?";
     const k = area ? "skipped" : "deferred";
     submit(m, s, "Confirm", () =>
       api.save({ ...plan, [k]: { ...plan[k], [id]: input.value } }),
@@ -367,6 +371,7 @@ export function planningView(
           el,
           list.map((t) => t.title),
         );
+        caption(choice, "Task");
         btn(el, "Edit status", () => {
           m.close();
           taskDialog(s, p, list[choice.selectedIndex]);
@@ -435,7 +440,7 @@ export function planningView(
   function role(id: string, name: string, parent: HTMLElement = nav) {
     const row = parent.createDiv();
     row.dataset.emosId = "role-" + id;
-    btn(
+    return btn(
       row,
       name,
       () => {
@@ -446,7 +451,11 @@ export function planningView(
         draw();
         const next = host.querySelector(".emos-layout");
         next?.addClass("emos-drill");
-        next?.querySelector<HTMLElement>(".emos-agenda button")?.focus();
+        const agenda = next?.querySelector(".emos-agenda");
+        (
+          agenda?.querySelector<HTMLElement>("button:not(.emos-back-areas)") ??
+          agenda?.querySelector<HTMLElement>("button")
+        )?.focus();
       },
       state.area === id ? "mod-cta" : "",
     );
@@ -518,25 +527,32 @@ export function planningView(
           );
         })
         .join(" · ");
-      role(
-        a.id,
-        a.name +
-          " · " +
-          (pause ? "Paused" : skip ? "Skipped" : count || "Undecided") +
-          " · " +
-          progress +
-          (ranges.length > 1 ? " · Set day" : "") +
-          " · " +
-          (last ? "Last ★ " : "Tracking since ") +
-          base +
-          (!pause && a.stale && shift(base, a.stale) <= today()
-            ? " · Needs attention"
-            : "") +
-          (count > selected.length / 2
-            ? " · " + count + "/" + selected.length + " of plan"
-            : ""),
-        groups.get(a.group),
-      );
+      const button = role(a.id, "", groups.get(a.group));
+      button.addClass("emos-role-card");
+      const heading = button.createSpan({ cls: "emos-role-heading" });
+      heading.createEl("strong", { text: a.name });
+      heading.createSpan({
+        text: pause
+          ? "Paused"
+          : skip
+            ? "Skipped"
+            : count
+              ? count + " planned"
+              : "Undecided",
+      });
+      button.createSpan({
+        cls: "emos-role-progress",
+        text: progress + (ranges.length > 1 ? " · Set day" : ""),
+      });
+      button.createEl("small", {
+        text: (last ? "Last Big Rock · " : "Tracking since ") + base,
+      });
+      if (!pause && a.stale && shift(base, a.stale) <= today())
+        button.createSpan({ text: "Needs attention" });
+      if (count > selected.length / 2)
+        button.createSpan({
+          text: count + " of " + selected.length + " planned tasks",
+        });
     }
     role("", "Unassigned");
   } else {
@@ -545,7 +561,8 @@ export function planningView(
     if (!api.areas.length) state.area = "*";
   }
   const title = body.createDiv("emos-tools");
-  if (!daily && api.areas.length) btn(title, "‹ Areas", back);
+  if (!daily && api.areas.length)
+    btn(title, "‹ Areas", back, "emos-back-areas");
   if (state.project)
     btn(title, "All projects", () => {
       state.project = "";
@@ -613,9 +630,8 @@ export function planningView(
         (daily || state.area === "*" || state.area === x.id) &&
         match(x.p.title, x.t.title, api.label(x.id)),
     );
-    body.createEl("h4", {
-      text: planned + " · " + list.length,
-    });
+    const sectionTitle = body.createEl("h4", { text: planned });
+    sectionTitle.createSpan({ text: String(list.length) });
     for (const { p, t, id } of list.slice(0, state.limit)) {
       const card = body.createDiv("emos-action");
       card.dataset.project = p.id;
@@ -625,8 +641,8 @@ export function planningView(
       main.createEl("small", {
         text: [
           "Q" + (p.q + 1),
-          api.label(id, true),
-          p.title,
+          "Area · " + api.label(id, true),
+          "Project · " + p.title,
           s.columnFor(t).name,
         ].join(" · "),
       });

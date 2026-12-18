@@ -20,6 +20,14 @@ export function btn(
   b.onclick = click;
   return b;
 }
+export function caption(control: HTMLElement, text: string) {
+  const label = control.ownerDocument.createElement("label");
+  label.className = "emos-field";
+  control.before(label);
+  const name = label.createSpan({ text });
+  label.append(control);
+  return name;
+}
 export function select(el: HTMLElement, items: string[], value = 0) {
   const s = el.createEl("select");
   items.forEach((text, i) => s.createEl("option", { text, value: String(i) }));
@@ -149,7 +157,7 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
   const m = dialog(s.app, p.title);
   const input = m.contentEl.createEl("input", { placeholder: "Task title" });
   input.value = t?.title ?? "";
-  input.ariaLabel = "Task title";
+  caption(input, "Task title");
   const columns = s.columns;
   const override =
     t?.id && s.plan.areas.length
@@ -162,7 +170,7 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
         columns.indexOf(s.columnFor(t)),
       )
     : null;
-  if (stage) stage.ariaLabel = "Task status";
+  if (stage) caption(stage, "Task status");
   const b = submit(
     m,
     s,
@@ -200,7 +208,9 @@ export function route(
         : "Send to matrix",
   );
   const el = m.contentEl;
-  el.createDiv({ cls: "emos-text", text: e.text });
+  const source = el.createDiv("emos-source");
+  source.createEl("small", { text: "Inbox entry" });
+  source.createDiv({ cls: "emos-text", text: e.text });
   const log = outline(e.text);
   let projectList = s.active;
   const dest = kind === "add" ? select(el, ["Task", "Note"]) : null;
@@ -230,16 +240,25 @@ export function route(
       for (const p of projectList)
         choice.createEl("option", { text: p.title + " · " + p.id.slice(0, 6) });
     };
-  title.ariaLabel = "Title";
-  choice.ariaLabel = kind === "add" ? "Project" : "Quadrant";
-  if (actions) actions.ariaLabel = "Entry type";
+  if (dest) caption(dest, "Add as");
+  if (search) caption(search, "Find a project");
+  if (actions) caption(actions, "Create as");
+  if (area && actions) {
+    const pair = el.createDiv("emos-pair");
+    area.parentElement!.before(pair);
+    pair.append(area.parentElement!, actions.parentElement!);
+  }
+  const titleLabel = caption(title, "Task title");
+  if (kind !== "week")
+    caption(choice, kind === "add" ? "Destination project" : "Matrix quadrant");
+  else el.createEl("small", { text: "Destination note" });
   const tasks = el.createEl("textarea", {
     placeholder: "Initial tasks, one per line (optional)",
   });
   tasks.value = log.tasks
     .map((t) => (t.done ? "[x] " : "") + t.title)
     .join("\n");
-  tasks.ariaLabel = "Project tasks";
+  caption(tasks, "Project tasks");
   const help = el.createEl("small", {
     text: "One task per line. Use [X] for completed tasks. Other lines stay in the project notes.",
   });
@@ -247,15 +266,18 @@ export function route(
     const active =
       actions?.selectedIndex === 1 ||
       (kind === "add" && log.kind === "project");
+    titleLabel.textContent = actions?.selectedIndex
+      ? "Project title"
+      : "Task title";
     if (dest?.selectedIndex) {
-      tasks.hide();
+      tasks.parentElement!.hide();
       help.hide();
-      title.hide();
+      title.parentElement!.hide();
       return;
     }
-    tasks.toggle(active);
+    tasks.parentElement!.toggle(active);
     help.toggle(active);
-    title.toggle(kind !== "week" && !(kind === "add" && active));
+    title.parentElement!.toggle(kind !== "week" && !(kind === "add" && active));
   };
   refresh();
   if (dest) dest.onchange = refresh;
@@ -308,7 +330,8 @@ export function areaSelect(
   inherit = false,
 ) {
   const v = el.createEl("select");
-  v.ariaLabel = "Area";
+  if (!all) caption(v, inherit ? "Task area" : "Area");
+  else v.ariaLabel = "Area";
   if (all) v.createEl("option", { value: "*", text: "All areas" });
   v.createEl("option", {
     value: "",

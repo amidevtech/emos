@@ -8,7 +8,7 @@ import {
 import { keys, moveFocus, shortcuts } from "./keyboard";
 import { assignAreas } from "./areas";
 import { projectNote, stamp } from "./model";
-import { dialog, submit } from "./forms";
+import { caption, dialog, submit } from "./forms";
 import { btn, closing, open, taskDialog } from "./forms";
 import { groups } from "./model";
 import type { Store } from "./store";
@@ -165,6 +165,7 @@ export class Details extends ItemView {
       btn(footer, "Add note", () => {
         const m = dialog(this.s.app, p.title + " · Notes"),
           text = m.contentEl.createEl("textarea");
+        caption(text, "Project note");
         submit(m, this.s, "Add note", () =>
           this.s.update(
             p,

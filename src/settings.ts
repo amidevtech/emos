@@ -136,7 +136,6 @@ export class Settings extends PluginSettingTab {
       });
     };
     drawColumns();
-    areaSettings(el, s);
     new Setting(el)
       .setDesc("Changing paths leaves existing files in place.")
       .addButton((b) =>
@@ -173,5 +172,6 @@ export class Settings extends PluginSettingTab {
             }),
           ),
       );
+    areaSettings(el, s);
   }
 }
