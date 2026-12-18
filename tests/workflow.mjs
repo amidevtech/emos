@@ -1266,3 +1266,20 @@ test("manual conversion preserves planning identifiers and context in both direc
   assert.equal(s.active[0].id,p.id);
   assert.equal(s.active[0].tasks[0].id,p.tasks[0].id);
 });
+
+test("Kanban includes Q1 standalone tasks alongside projects until archived", async () => {
+  const { s } = setup();
+  const project = await add(s, "Scheduled project", 1);
+  await s.capture("Kuppić pierogi");
+  await s.route(s.items[0], "single", "Kuppić pierogi", 0, []);
+  for (const lane of [3, 5, 0, 5]) {
+    const [single, other] = s.kanbanItems;
+    assert.equal(single.title, "Kuppić pierogi");
+    assert.equal(single.q, 0);
+    assert.equal(other.id, project.id);
+    await s.task(single, single.title, single.tasks[0], lane);
+    assert.equal(s.columnFor(s.kanbanItems[0].tasks[0]).id, lane);
+  }
+  await s.archiveTasks();
+  assert.deepEqual(s.kanbanItems.map(p => p.id), [project.id]);
+});

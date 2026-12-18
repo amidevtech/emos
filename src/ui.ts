@@ -300,13 +300,19 @@ export class Board extends ItemView {
     }
     if (this.mode === 1 && (this.filter || this.areaId !== "*"))
       area.createDiv({ text: "Clear search to reorder projects." });
-    const list = (this.mode === 1 ? s.workItems : projects).filter(
+    const items =
+      this.mode === 2
+        ? s.kanbanItems
+        : this.mode === 1
+          ? s.workItems
+          : projects;
+    const list = items.filter(
       (p) =>
         (this.mode !== 1 ||
           this.areaId === "*" ||
           this.areaId ===
             (p.single ? s.plan.effective(p, p.tasks[0]) : p.area || "")) &&
-        p.closed === (this.mode === 3) &&
+        (this.mode === 2 || p.closed === (this.mode === 3)) &&
         match([p.title, p.note, ...p.tasks.map((t) => t.title)].join(" ")),
     );
     if (!s.ready) area.createDiv({ text: "Loading…" });
@@ -613,7 +619,7 @@ export class Board extends ItemView {
   kanban(area: HTMLElement, list: Project[]) {
     const s = this.s;
     if (!list.length) {
-      area.createDiv({ text: "No projects in this view." });
+      area.createDiv({ text: "No items in this view." });
       return;
     }
     const choices = new Map(
@@ -654,7 +660,20 @@ export class Board extends ItemView {
       this.rows.set(p, row);
       row.style.setProperty("--emos", s.c.colors[p.q]!);
       const topic = row.createDiv("emos-topic");
-      this.topic(topic, p);
+      const editable = !p.closed || !!p.single;
+      if (p.single) {
+        topic.dataset.emosId = p.id;
+        topic.createSpan({ cls: "emos-priority", text: "Q" + (p.q + 1) });
+        btn(
+          topic,
+          "Standalone task",
+          () =>
+            void s.app.workspace.openLinkText(
+              p.path + "#^emos-" + p.tasks[0]!.id,
+              p.path,
+            ),
+        );
+      } else this.topic(topic, p);
       if (s.c.compact) {
         topic.createEl("small", {
           text: p.tasks.filter((t) => t.done).length + " done",
@@ -662,7 +681,7 @@ export class Board extends ItemView {
         if (p.tasks.length === 1 && p.tasks[0]!.title === p.title)
           row.addClass("emos-single");
       }
-      if (!p.closed) {
+      if (editable) {
         const across = (step: number) => {
           if (
             row.hasClass("emos-collapsed") &&
@@ -681,9 +700,10 @@ export class Board extends ItemView {
         "emos-collapse",
       ).ariaLabel = "Expand or collapse " + p.title;
       if (!p.closed) {
-        btn(topic, p.tasks.length ? "+ Task" : "+ First task", () =>
-          taskDialog(s, p),
-        );
+        if (!p.single)
+          btn(topic, p.tasks.length ? "+ Task" : "+ First task", () =>
+            taskDialog(s, p),
+          );
         btn(topic, "Matrix ↗", () => this.go(1, p.id));
       }
       const byColumn = new Map<Lane, Task[]>();
@@ -697,7 +717,7 @@ export class Board extends ItemView {
       columns.forEach(({ name, id }) => {
         const cell = row.createDiv("emos-cell");
         cell.dataset.label = name;
-        if (!p.closed)
+        if (editable)
           drop(
             cell,
             s,
@@ -706,7 +726,7 @@ export class Board extends ItemView {
           );
         for (const t of byColumn.get(id) ?? []) {
           const card = cell.createDiv("emos-task");
-          if (p.closed) {
+          if (!editable) {
             card.setText(t.title);
             continue;
           }

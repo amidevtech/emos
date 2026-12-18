@@ -186,6 +186,11 @@ export class Store extends Repository {
       .filter((p) => ids(p).every((id) => counts.get(id) === 1))
       .sort(order);
   }
+  get kanbanItems() {
+    return this.workItems.filter((p) =>
+      p.single ? p.path === this.tasksPath : !p.closed,
+    );
+  }
   get active() {
     return this.projects.filter((p) => !p.closed);
   }
