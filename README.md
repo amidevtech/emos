@@ -8,7 +8,7 @@ Install `manifest.json`, `main.js` and `styles.css` in `.obsidian/plugins/emos/`
 
 - **Open inbox** opens the Inbox note in Obsidian’s Markdown editor. **Quick capture** moves the cursor to the end of the note. Both are available in the command palette and can be assigned a hotkey.
 - Choose the **Open Structured Inbox** icon in the note header, use the dashboard ribbon icon or run **Open Structured Inbox**. This opens a separate tab with actions for each entry.
-- In **Matrix**, drag a project by its grip or use the ordering controls and quadrant selector. Clear search to reorder. Select its title to find the corresponding Kanban row. **Notes** opens project details in the right sidebar.
+- In **Matrix**, drag a project by its grip to change its position or move it to another quadrant. Clear search to enable dragging. Select its title to find the corresponding Kanban row. **Notes** opens project details in the right sidebar.
 - In **Kanban**, select a project title to open its details. Move tasks horizontally within that project or select a task to change its status. New tasks start in TODO. Calendar is a manual stage. The project keeps its rank and color when tasks move.
 - After the last task is completed, choose **Close project** or **Later**. Closed projects leave the active boards. Use **Closed → Reopen** to restore a project. Reopening retains task completion.
 - To edit notes in Markdown, choose **Open file** in the sidebar. Preserve the YAML properties, section markers, status tags and block IDs. Use one checkbox per task without nesting. Checking it moves it to Done. Unchecking restores the previous stage.

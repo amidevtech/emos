@@ -10,7 +10,7 @@ import {
   type Project,
 } from "./model";
 import { Store } from "./store";
-import { btn, open, closing, select, taskDialog, route } from "./forms";
+import { btn, open, closing, taskDialog, route } from "./forms";
 import { drag, drop, type Drag } from "./drag";
 export const names = ["Structured Inbox", "Matrix", "Kanban", "Closed"];
 export const types = [
@@ -319,23 +319,6 @@ export class Board extends ItemView {
           },
           true,
         );
-        const controls = card.createDiv("emos-bar");
-        if (i > 0) {
-          btn(controls, "↑ Up", () => move(p, q, i - 1));
-          btn(controls, "Move to top", () => move(p, q, 0));
-        }
-        if (i < items.length - 1) {
-          btn(controls, "↓ Down", () => move(p, q, i + 1));
-          btn(controls, "Move to bottom", () => move(p, q, items.length - 1));
-        }
-        const choice = select(controls, groups, q);
-        choice.ariaLabel = "Move to quadrant";
-        choice.onchange = () =>
-          move(
-            p,
-            choice.selectedIndex,
-            list.filter((x) => x.q === choice.selectedIndex).length,
-          );
       });
     });
   }
