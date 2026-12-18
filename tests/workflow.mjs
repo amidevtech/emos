@@ -1044,3 +1044,15 @@ await assert.rejects(s.plan.choose(p,t,"2027-W01",{day:"2027-01-01",bigRock:true
 await s.plan.choose(p,t,"2026-W53",{day:"2027-01-01",bigRock:true})
 assert.equal(s.active[0].raw,p.raw)
 })
+test("project notes group by capture day outside task markers",async()=>{
+const {s}=setup();await add(s)
+for(const text of ["First [[link]]","- [ ] second"]){
+await s.capture(text);await s.route(s.items[0],"note","",0,[],s.active[0])
+}
+const p=s.active[0]
+assert.equal(p.tasks.length,2)
+assert.equal(p.raw.split("### ").length,2)
+assert.match(p.raw,/First \[\[link\]\]\n- \[ \] second/)
+assert.equal(s.items.length,0)
+assert.throws(()=>M.projectNote(p.raw.replace("## Notes","## Notes\n## Notatka"),M.today(),"x"))
+})

@@ -7,6 +7,8 @@ import {
 } from "obsidian";
 import { keys, moveFocus, shortcuts } from "./keyboard";
 import { assignAreas } from "./areas";
+import { projectNote, stamp } from "./model";
+import { dialog, submit } from "./forms";
 import { btn, closing, open, taskDialog } from "./forms";
 import { groups } from "./model";
 import type { Store } from "./store";
@@ -159,6 +161,18 @@ export class Details extends ItemView {
       else btn(el, text, () => taskDialog(this.s, p, task), "emos-detail-task");
     }
     const footer = el.createDiv("emos-bar");
+    if (!p.closed)
+      btn(footer, "Add note", () => {
+        const m = dialog(this.s.app, p.title + " · Notes"),
+          text = m.contentEl.createEl("textarea");
+        submit(m, this.s, "Add note", () =>
+          this.s.update(
+            p,
+            projectNote(p.raw, stamp().slice(0, 10), text.value),
+          ),
+        );
+        text.focus();
+      });
     if (!p.closed) btn(footer, "Add task", () => taskDialog(this.s, p));
     btn(footer, p.closed ? "Reopen" : "Close project", () =>
       closing(this.s, p),

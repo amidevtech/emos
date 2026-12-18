@@ -202,7 +202,11 @@ export function route(
   const el = m.contentEl;
   el.createDiv({ cls: "emos-text", text: e.text });
   const log = outline(e.text);
-  const projectList = s.active;
+  let projectList = s.active;
+  const dest = kind === "add" ? select(el, ["Task", "Note"]) : null;
+  const search = dest
+    ? el.createEl("input", { type: "search", placeholder: "Find project" })
+    : null;
   const area = kind === "new" && s.plan.areas.length ? areaSelect(s, el) : null;
   const actions =
     kind === "new"
@@ -217,6 +221,15 @@ export function route(
       : groups,
     q < 0 ? 0 : q,
   );
+  if (search)
+    search.oninput = () => {
+      projectList = s.active.filter((p) =>
+        p.title.toLowerCase().includes(search.value.toLowerCase()),
+      );
+      choice.empty();
+      for (const p of projectList)
+        choice.createEl("option", { text: p.title + " · " + p.id.slice(0, 6) });
+    };
   title.ariaLabel = "Title";
   choice.ariaLabel = kind === "add" ? "Project" : "Quadrant";
   if (actions) actions.ariaLabel = "Entry type";
@@ -234,11 +247,18 @@ export function route(
     const active =
       actions?.selectedIndex === 1 ||
       (kind === "add" && log.kind === "project");
+    if (dest?.selectedIndex) {
+      tasks.hide();
+      help.hide();
+      title.hide();
+      return;
+    }
     tasks.toggle(active);
     help.toggle(active);
     title.toggle(kind !== "week" && !(kind === "add" && active));
   };
   refresh();
+  if (dest) dest.onchange = refresh;
   if (actions) actions.onchange = refresh;
   if (kind === "week") {
     title.hide();
@@ -251,7 +271,13 @@ export function route(
     check(kind !== "add" || target, "Select a project");
     await s.route(
       e,
-      actions ? (actions.selectedIndex ? "project" : "single") : kind,
+      actions
+        ? actions.selectedIndex
+          ? "project"
+          : "single"
+        : dest?.selectedIndex
+          ? "note"
+          : kind,
       title.value.trim(),
       choice.selectedIndex,
       tasks.value

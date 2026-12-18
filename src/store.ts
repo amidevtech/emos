@@ -35,6 +35,7 @@ import {
   week,
   weekly,
   weeklyBullet,
+  projectNote,
   type Project,
   type Entry,
   type Task,
@@ -633,6 +634,13 @@ export class Store extends Repository {
       const text = this.relocate(e.text, path);
       weeklyItem = weeklyBullet(text);
       after = weekly(before ?? "", { ...e, text });
+    } else if (kind === "note") {
+      check(target && !target.closed);
+      path = target.path;
+      before = target.raw;
+      const text = this.relocate(e.text, path);
+      weeklyItem = weeklyBullet(text);
+      after = projectNote(before, e.at.slice(0, 10), text);
     } else if (target) {
       check(!target.closed);
       path = target.path;
@@ -688,6 +696,7 @@ export class Store extends Repository {
     await this.start({
       source: e,
       weeklyItem,
+      noteProject: kind === "note" ? target?.id : undefined,
       writes: [{ path, before, after }],
     });
     if (typeof createFragment === "undefined") return;
@@ -695,7 +704,7 @@ export class Store extends Repository {
     link.createEl("a", { text: "Open " + path }).onclick = () => {
       void this.app.workspace.openLinkText(
         path +
-          (kind === "week"
+          (kind === "week" || kind === "note"
             ? "#" + e.at.slice(0, 10)
             : target
               ? "#^emos-" + e.id

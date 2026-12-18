@@ -441,3 +441,39 @@ export function justFinished(old: Project, p: Project) {
     )
   );
 }
+export function noteRange(lines: string[]) {
+  const view = visible(lines);
+  const headings = view.flatMap((l, i) =>
+    /^## (Notes|Notatka)\s*$/.test(l) ? [i] : [],
+  );
+  check(
+    headings.length === 1,
+    "Check project file: expected one ## Notes or ## Notatka before Tasks",
+  );
+  const first = headings[0]!;
+  let last = first + 1;
+  while (
+    last < lines.length &&
+    !/^#{1,2}\s/.test(view[last]!) &&
+    view[last] !== start
+  )
+    last++;
+  check(
+    first < view.indexOf(start) && last <= view.indexOf(start),
+    "Check Notes and Tasks order",
+  );
+  return { first, last };
+}
+export function projectNote(raw: string, date: string, text: string) {
+  return linesOf(raw, (lines) => {
+    const { first, last } = noteRange(lines);
+    const part = lines.slice(first, last);
+    check(
+      visible(part).filter((x) => x.trim() === "### " + date).length < 2,
+      "Duplicate date in Notes",
+    );
+    part[0] = weeklyHeading;
+    insertDay(part, date, weeklyBullet(text));
+    lines.splice(first + 1, last - first - 1, ...part.slice(1));
+  });
+}
