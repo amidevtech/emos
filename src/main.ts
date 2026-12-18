@@ -18,8 +18,8 @@ export default class Emos extends Plugin {
       detailType,
       (leaf) => new Details(leaf, s, (mode, id) => void this.show(mode, id)),
     );
-    s.inspect = (p) => {
-      void showDetails(s, p.id).catch(
+    s.inspect = (p, toggle) => {
+      void showDetails(s, p.id, toggle).catch(
         (err: unknown) => new Notice(String(err)),
       );
     };

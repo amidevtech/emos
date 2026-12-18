@@ -10,12 +10,28 @@ import { groups, labels } from "./model";
 import type { Store } from "./store";
 
 export const detailType = "emos-project";
-export async function showDetails(s: Store, id: string) {
+export async function showDetails(s: Store, id: string, toggle = false) {
   const w = s.app.workspace;
   const leaf =
     w.getLeavesOfType(detailType)[0] ??
     w.getRightLeaf(false) ??
     w.getLeaf("tab");
+  if (
+    toggle &&
+    leaf.view instanceof Details &&
+    leaf.view.getState().id === id &&
+    leaf.view.contentEl.isShown()
+  ) {
+    if (leaf.getRoot() === w.rightSplit) {
+      if (!w.rightSplit.collapsed) {
+        w.rightSplit.collapse();
+        return;
+      }
+    } else {
+      leaf.detach();
+      return;
+    }
+  }
   await leaf.setViewState({ type: detailType, state: { id }, active: true });
   await w.revealLeaf(leaf);
 }

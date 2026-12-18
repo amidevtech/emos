@@ -258,12 +258,28 @@ export class Board extends ItemView {
         p.tasks.length +
         (p.closed && done < p.tasks.length ? " · Open tasks" : ""),
     });
-    btn(
-      card,
-      p.title,
-      () => (this.mode === 1 ? this.go(2, p.id) : this.s.inspect(p)),
-      "emos-title",
-    );
+    const inspect = () => this.s.inspect(p, this.mode === 1);
+    const title = btn(card, p.title, inspect, "emos-title");
+    if (this.mode === 1) {
+      let pending: number | undefined;
+      title.title = "Click for Kanban · Double-click or Shift+Enter for notes";
+      title.onclick = (event) => {
+        window.clearTimeout(pending);
+        if (event.detail === 0)
+          return event.shiftKey ? inspect() : this.go(2, p.id);
+        // Give the second click time to arrive before switching tabs.
+        if (event.detail === 1)
+          pending = window.setTimeout(() => {
+            if (card.isConnected) this.go(2, p.id);
+          }, 400);
+      };
+      card.ondblclick = (event) => {
+        if (event.target instanceof Element &&
+          event.target.closest("button:not(.emos-title), .emos-handle")) return;
+        window.clearTimeout(pending);
+        inspect();
+      };
+    }
     if (p.closed || complete(p))
       btn(card, p.closed ? "Reopen" : "Close project", () =>
         closing(this.s, p),
@@ -299,9 +315,6 @@ export class Board extends ItemView {
         const card = col.createDiv("emos-card");
         card.createEl("small", { text: String(i + 1) + " · " });
         this.topic(card, p);
-        btn(card, "Notes", () => s.inspect(p)).ariaLabel =
-          "Project notes: " + p.title;
-
         if (this.filter) return;
         drag(card, s, { p });
         drop(

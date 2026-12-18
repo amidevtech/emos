@@ -77,7 +77,7 @@ export class Store extends Repository {
   listeners = new Set<() => void>();
   review: (writes: Write[]) => Promise<boolean> = async () => false;
   openNote: (entry?: Entry, quick?: boolean) => void = () => {};
-  inspect: (p: Project) => void = () => {};
+  inspect: (p: Project, toggle?: boolean) => void = () => {};
   finish: (p: Project) => void = () => {};
   constructor(
     app: App,
