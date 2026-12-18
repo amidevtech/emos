@@ -545,3 +545,6 @@
 .emos-keys kbd {
   justify-self: start;
 }
+.emos-tools {display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:6px 0}
+.emos-form label {display:grid;gap:4px;font-size:var(--font-ui-small);color:var(--text-muted)}
+.emos-form label:has(input[type=checkbox]) {display:flex;justify-content:space-between}

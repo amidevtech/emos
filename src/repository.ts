@@ -1,3 +1,4 @@
+import { planPath } from "./planning";
 import { App, MarkdownView, normalizePath, parseYaml } from "obsidian";
 import { parse, check } from "./model";
 import type { Write, Config } from "./store";
@@ -31,7 +32,7 @@ export abstract class Repository {
     check(
       this.alive &&
         normalizePath(path) === path &&
-        path.endsWith(".md") &&
+        (path.endsWith(".md") || planPath(this.c.planning, path)) &&
         !path.split("/").some((x) => x.startsWith(".")),
       "Invalid path",
     );

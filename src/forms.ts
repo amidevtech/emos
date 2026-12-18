@@ -151,6 +151,10 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
   input.value = t?.title ?? "";
   input.ariaLabel = "Task title";
   const columns = s.columns;
+  const override =
+    t?.id && s.plan.areas.length
+      ? areaSelect(s, m.contentEl, s.plan.detail(p, t).area, false, true)
+      : null;
   const stage = t
     ? select(
         m.contentEl,
@@ -163,7 +167,14 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
     m,
     s,
     t ? (t.id ? "Save" : "Assign ID and save") : "Add to TODO",
-    () => s.task(p, input.value, t, columns[stage?.selectedIndex ?? 0]!.id),
+    async () => {
+      if (t && override && override.value !== (s.plan.detail(p, t).area || ""))
+        await s.plan.setDetail(p, t, {
+          ...s.plan.detail(p, t),
+          area: override.value,
+        });
+      await s.task(p, input.value, t, columns[stage?.selectedIndex ?? 0]!.id);
+    },
   );
   input.onkeydown = (e) => {
     if (e.key === "Enter" && !e.isComposing && !e.defaultPrevented) {
@@ -192,6 +203,7 @@ export function route(
   el.createDiv({ cls: "emos-text", text: e.text });
   const log = outline(e.text);
   const projectList = s.active;
+  const area = kind === "new" && s.plan.areas.length ? areaSelect(s, el) : null;
   const actions =
     kind === "new"
       ? select(el, ["Task", "Project"], log.kind === "project" ? 1 : 0)
@@ -247,6 +259,7 @@ export function route(
         .map((x) => x.trim())
         .filter(Boolean),
       target,
+      area?.value,
     );
     if (after) window.requestAnimationFrame(after);
   });
@@ -260,4 +273,27 @@ export function route(
     };
     title.focus();
   }
+}
+export function areaSelect(
+  s: Store,
+  el: HTMLElement,
+  id = "",
+  all = false,
+  inherit = false,
+) {
+  const v = el.createEl("select");
+  v.ariaLabel = "Area";
+  if (all) v.createEl("option", { value: "*", text: "All areas" });
+  v.createEl("option", {
+    value: "",
+    text: inherit ? "Inherit project area" : "Unassigned",
+  });
+  const ids = s.plan.areas
+    .filter((a) => all || !a.archived || a.id === id)
+    .map((a) => a.id);
+  if (id && id !== "*" && !ids.includes(id)) ids.push(id);
+  for (const value of ids)
+    v.createEl("option", { value, text: s.plan.label(value) });
+  v.value = id;
+  return v;
 }

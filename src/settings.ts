@@ -1,3 +1,4 @@
+import { areaSettings } from "./areas";
 import { PluginSettingTab, Setting, Notice } from "obsidian";
 import { groups, todo, done, uid } from "./model";
 import { validate } from "./store";
@@ -13,13 +14,14 @@ export class Settings extends PluginSettingTab {
     el.empty();
     const columns = s.c.columns.map((col) => ({ ...col }));
     const c = { ...s.c, columns, colors: [...s.c.colors] };
-    for (const key of ["inbox", "projects", "weeks"] as const)
+    for (const key of ["inbox", "projects", "weeks", "planning"] as const)
       new Setting(el)
         .setName(
           {
             inbox: "Inbox file",
             projects: "Projects folder",
             weeks: "Weekly notes folder",
+            planning: "Planning folder",
           }[key],
         )
         .addText((t) =>
@@ -111,6 +113,7 @@ export class Settings extends PluginSettingTab {
       });
     };
     drawColumns();
+    areaSettings(el, s);
     new Setting(el)
       .setDesc("Changing paths leaves existing files in place.")
       .addButton((b) =>
@@ -124,11 +127,12 @@ export class Settings extends PluginSettingTab {
               if (
                 (c.inbox !== s.c.inbox ||
                   c.projects !== s.c.projects ||
+                  c.planning !== s.c.planning ||
                   c.weeks !== s.c.weeks) &&
                 !(await ask(
                   this.app,
                   "Switch to these locations?\n" +
-                    [c.inbox, c.projects, c.weeks].join("\n"),
+                    [c.inbox, c.projects, c.weeks, c.planning].join("\n"),
                 ))
               )
                 return;

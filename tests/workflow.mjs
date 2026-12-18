@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export { MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/planning';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -1004,3 +1004,14 @@ test("horizontal task navigation advances from a task, vertical navigation uses 
   );
   assert.equal(focused, nextTopic);
 });
+test("areas keep stable IDs and overrides",async()=>{
+const {s}=setup(),p=await add(s)
+const a=Array.from({length:50},(_,i)=>M.area("Role "+i))
+await s.plan.saveAreas(a)
+await assert.rejects(s.plan.saveAreas([...a,M.area(" role 1 ")]))
+await s.plan.assign([p],a[1].id)
+const next=s.active[0]
+await s.plan.setDetail(next,next.tasks[0],{area:a[2].id})
+assert.equal(s.plan.effective(next,next.tasks[0]),a[2].id)
+assert.equal(s.plan.effective(next,next.tasks[1]),a[1].id)
+})

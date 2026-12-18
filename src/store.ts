@@ -7,6 +7,7 @@ import {
   type InboxIndex,
 } from "./inbox";
 import { outline, taskInput } from "./rapid-log";
+import { Planning } from "./planning";
 import { Repository } from "./repository";
 import {
   resumeJournal,
@@ -42,6 +43,7 @@ export const defaults = {
   inbox: "EMOS/Inbox.md",
   projects: "EMOS/Projects",
   weeks: "EMOS/Weeks",
+  planning: "EMOS/Planning",
   columns: defaultColumns,
   colors: ["#2fc55b", "#679cf2", "#ff6565", "#b9b9b9"],
 };
@@ -54,6 +56,7 @@ export type Data = {
   pending?: Journal;
   migration?: string;
   backup?: string;
+  areaBackup?: string;
 };
 export function validate(c: Config) {
   const names = new Set([todo.name.toLowerCase(), done.name.toLowerCase()]);
@@ -68,7 +71,7 @@ export function validate(c: Config) {
     names.add(key);
     ids.add(id);
   }
-  for (const path of [c.inbox, c.projects, c.weeks])
+  for (const path of [c.inbox, c.projects, c.weeks, c.planning])
     check(
       path &&
         normalizePath(path) === path &&
@@ -77,7 +80,12 @@ export function validate(c: Config) {
       "Invalid vault path",
     );
   check(
-    c.inbox.endsWith(".md") &&
+    ![c.inbox, c.weeks, c.projects].some(
+      (x) =>
+        (x + "/").startsWith(c.planning + "/") ||
+        (c.planning + "/").startsWith(x + "/"),
+    ) &&
+      c.inbox.endsWith(".md") &&
       ![c.weeks, c.inbox].some((x) => (x + "/").startsWith(c.projects + "/")) &&
       !c.inbox.startsWith(c.weeks + "/") &&
       !c.projects.startsWith(c.weeks + "/"),
@@ -85,6 +93,7 @@ export function validate(c: Config) {
   );
 }
 export class Store extends Repository {
+  plan = new Planning(this);
   files = new Map<string, Project>();
   errors = new Map<string, string>();
   items: Entry[] = [];
@@ -151,6 +160,7 @@ export class Store extends Repository {
   }
   relevant(path: string) {
     return (
+      this.plan.matches(path) ||
       path === this.c.inbox ||
       (path.startsWith(this.c.projects + "/") && path.endsWith(".md"))
     );
@@ -162,6 +172,7 @@ export class Store extends Repository {
     this.errors.delete(path);
     try {
       const raw = await this.read(path);
+      if (this.plan.matches(path)) return this.plan.ingest(path, raw);
       if (path === this.c.inbox) {
         this.lastInbox = raw;
         const saved = this.data.inboxIndex;
@@ -216,6 +227,7 @@ export class Store extends Repository {
         oldInbox = this.lastInbox;
       await this.refresh(path);
       changed ||=
+        this.plan.matches(path) ||
         previous !== this.files.get(path) ||
         this.errors.get(path) !== oldError ||
         oldInbox !== this.lastInbox;
@@ -229,6 +241,7 @@ export class Store extends Repository {
     validate(this.c);
     this.ready = false;
     this.files.clear();
+    this.plan = new Planning(this);
     this.errors.clear();
     await this.refresh(this.c.inbox);
     const dir = this.vault.getFolderByPath(this.c.projects);
@@ -239,6 +252,8 @@ export class Store extends Repository {
         else if (f instanceof TFile && f.extension === "md") paths.push(f.path);
     };
     if (dir) walk(dir);
+    for (const f of this.vault.getFiles?.() ?? [])
+      if (this.plan.matches(f.path)) paths.push(f.path);
     for (let i = 0; i < paths.length; i += 20)
       await Promise.all(paths.slice(i, i + 20).map((p) => this.refresh(p)));
     this.ready = true;
@@ -572,6 +587,7 @@ export class Store extends Repository {
     q: number,
     tasks: string[],
     target?: Project,
+    area = "",
   ) {
     this.guard(target);
     const current = this.items.find((x) => x.id === e.id && x.raw === e.raw);
@@ -659,6 +675,8 @@ export class Store extends Repository {
         kind === "single" ? [{ title, done: log.done }] : relocateTasks(path),
       );
     }
+    if (area && !target && kind !== "week")
+      after = fields(after, { emos_area: JSON.stringify(area) });
     if (kind !== "week") this.decode(path, after);
     await this.start({
       source: e,

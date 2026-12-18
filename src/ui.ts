@@ -19,6 +19,7 @@ import {
   type Project,
 } from "./model";
 import { Store } from "./store";
+import { areaSelect } from "./forms";
 import { btn, open, closing, taskDialog, route } from "./forms";
 import { drag, drop, type Drag } from "./drag";
 export const names = ["Structured Inbox", "Matrix", "Kanban", "Closed"];
@@ -60,6 +61,8 @@ export function navigation(
   btn(bar, "+ Quick capture", () => inbox(true), "emos-capture");
 }
 export class Board extends ItemView {
+  areaId = "*";
+  revision = "";
   filter = "";
   skip = 0;
   private rows = new WeakMap<Project, HTMLElement>();
@@ -204,10 +207,36 @@ export class Board extends ItemView {
         );
     const match = (text: string) =>
       text.toLowerCase().includes(this.filter.toLowerCase());
-    if (this.mode === 1 && this.filter)
+    const rev = [this.areaId, s.plan.revision, this.filter].join(":");
+    if (rev !== this.revision) {
+      this.rows = new WeakMap();
+      this.revision = rev;
+    }
+    if (
+      (this.mode === 1 || this.mode === 2) &&
+      (s.plan.areas.length || this.areaId !== "*")
+    ) {
+      const tools = area.createDiv("emos-tools"),
+        v = areaSelect(s, tools, this.areaId, true);
+      v.onchange = () => {
+        this.areaId = v.value;
+        this.draw();
+        this.focusFirst();
+      };
+      btn(tools, "Clear filters", () => {
+        this.areaId = "*";
+        this.filter = "";
+        this.draw();
+        this.focusFirst();
+      });
+    }
+    if (this.mode === 1 && (this.filter || this.areaId !== "*"))
       area.createDiv({ text: "Clear search to reorder projects." });
     const list = projects.filter(
       (p) =>
+        (this.mode !== 1 ||
+          this.areaId === "*" ||
+          this.areaId === (p.area || "")) &&
         p.closed === (this.mode === 3) &&
         match([p.title, p.note, ...p.tasks.map((t) => t.title)].join(" ")),
     );
@@ -363,6 +392,11 @@ export class Board extends ItemView {
     if (p.closed && done < p.tasks.length)
       meta.createSpan({ text: "Open tasks" });
     const inspect = () => this.s.inspect(p, this.mode === 1);
+    if (p.area)
+      meta.createSpan({
+        text: this.s.plan.label(p.area, true),
+        attr: { "aria-label": this.s.plan.label(p.area) },
+      });
     const title = btn(card, p.title, inspect, "emos-title");
     keys(this.mode === 1 ? card : card.parentElement!, {
       n: inspect,
@@ -423,7 +457,7 @@ export class Board extends ItemView {
           await s.move(p, to, index);
           this.focusProject(p.id);
         });
-      const accept = (d: Drag) => !this.filter && !d.t;
+      const accept = (d: Drag) => !this.filter && this.areaId === "*" && !d.t;
       drop(col, s, accept, (d) => {
         if (d.e) route(s, d.e, "new", q);
         else if (d.p) move(d.p, q, items.filter((x) => x !== d.p).length);
@@ -432,7 +466,7 @@ export class Board extends ItemView {
         const card = col.createDiv("emos-card");
         card.createEl("small", { cls: "emos-rank", text: String(i + 1) });
         this.topic(card, p);
-        if (this.filter) return;
+        if (this.filter || this.areaId !== "*") return;
         const reorder = (to: number) => {
           if (to >= 0 && to < items.length && to !== i) move(p, q, to);
         };
@@ -481,6 +515,11 @@ export class Board extends ItemView {
     for (const text of ["Topics", ...columns.map((c) => c.name)])
       head.createDiv({ text });
     for (const p of list) {
+      if (
+        this.areaId !== "*" &&
+        !p.tasks.some((t) => s.plan.effective(p, t) === this.areaId)
+      )
+        continue;
       const cached = this.rows.get(p);
       if (cached) {
         table.appendChild(cached);
@@ -517,6 +556,8 @@ export class Board extends ItemView {
       }
       const byColumn = new Map<Lane, Task[]>();
       for (const task of p.tasks) {
+        if (this.areaId !== "*" && s.plan.effective(p, task) !== this.areaId)
+          continue;
         const id = s.columnFor(task).id;
         const tasks = byColumn.get(id) ?? [];
         tasks.push(task);
@@ -562,7 +603,11 @@ export class Board extends ItemView {
           };
           btn(
             card,
-            (t.id ? "" : "Assign ID · ") + t.title,
+            (t.id ? "" : "Assign ID · ") +
+              t.title +
+              (s.plan.detail(p, t).area
+                ? " · " + s.plan.label(s.plan.effective(p, t), true)
+                : ""),
             () => taskDialog(s, p, t),
             "emos-title",
           );

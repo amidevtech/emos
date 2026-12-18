@@ -130,6 +130,7 @@ export type Project = {
   q: number;
   rank: number;
   created?: string;
+  area?: string;
   closed: boolean;
   tasks: Task[];
   first: number;
@@ -289,6 +290,7 @@ export function parse(
       typeof f.emos_created === "string"
         ? f.emos_created.slice(0, 10)
         : undefined,
+    area: typeof f.emos_area === "string" ? f.emos_area : "",
     closed: f.emos_state === "done",
     first,
     last,
@@ -307,7 +309,7 @@ export function fields(raw: string, changes: Record<string, string | null>) {
       const stop = lines.indexOf("---", 1);
       const i = lines.findIndex((l, n) => n < stop && l.startsWith(key + ":"));
       check(
-        stop > 0 && (i > 0 || key === "emos_closed"),
+        stop > 0 && (i > 0 || key === "emos_closed" || key === "emos_area"),
         "Check the YAML properties",
       );
       if (i < 0) {

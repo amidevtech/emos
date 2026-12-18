@@ -3,6 +3,7 @@ import { check, inbox, type Entry } from "./model";
 import type { Store, Write } from "./store";
 
 export type Journal = {
+  operation?: string;
   weeklyItem?: string;
   sourceHash?: string;
   cleanHash?: string;
@@ -188,7 +189,8 @@ export async function resumeJournal(s: Store, retry = true) {
   for (const w of j.writes) {
     check(
       w.path.startsWith(s.c.projects + "/") ||
-        w.path.startsWith(s.c.weeks + "/"),
+        w.path.startsWith(s.c.weeks + "/") ||
+        (!j.source && !!j.operation && s.plan.matches(w.path)),
       "Invalid destination",
     );
     if (j.source) await resolveDestination(s, w, j.source, retry);

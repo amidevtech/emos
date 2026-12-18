@@ -6,6 +6,7 @@ import {
   type ViewStateResult,
 } from "obsidian";
 import { keys, moveFocus, shortcuts } from "./keyboard";
+import { assignAreas } from "./areas";
 import { btn, closing, open, taskDialog } from "./forms";
 import { groups } from "./model";
 import type { Store } from "./store";
@@ -132,6 +133,10 @@ export class Details extends ItemView {
         p.tasks.length,
     });
     const actions = el.createDiv("emos-bar");
+    if (!p.closed)
+      btn(actions, "Area · " + this.s.plan.label(p.area || ""), () =>
+        assignAreas(this.s, p),
+      );
     btn(actions, "Open file", () => open(this.s, p.path));
     if (!p.closed) btn(actions, "Matrix", () => this.go(1, p.id));
     btn(actions, p.closed ? "Closed" : "Kanban", () =>
