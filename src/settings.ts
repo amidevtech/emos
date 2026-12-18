@@ -13,7 +13,12 @@ export class Settings extends PluginSettingTab {
       s = this.plugin.store;
     el.empty();
     const columns = s.c.columns.map((col) => ({ ...col }));
-    const c = { ...s.c, columns, colors: [...s.c.colors] };
+    const c = {
+      ...s.c,
+      roles: { ...s.c.roles },
+      columns,
+      colors: [...s.c.colors],
+    };
     for (const key of ["inbox", "projects", "weeks", "planning"] as const)
       new Setting(el)
         .setName(
@@ -66,6 +71,19 @@ export class Settings extends PluginSettingTab {
             });
         });
         if (fixed) return;
+        row.addDropdown((d) => {
+          for (const r of [
+            "Standard",
+            "Doing",
+            "Delegated",
+            "Pending",
+            "Calendar",
+          ])
+            d.addOption(r, r);
+          d.setValue(c.roles[col.id] ?? "Standard").onChange((value) => {
+            c.roles[col.id] = value;
+          });
+        });
         const i = index - 1;
         const focusColumn = (position: number) => {
           if (!columns.length)

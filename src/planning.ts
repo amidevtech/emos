@@ -35,7 +35,14 @@ export type Area = {
   stale: number;
   archived?: boolean;
 };
-export type Detail = { area?: string };
+export type Detail = {
+  area?: string;
+  owner?: string;
+  since?: string;
+  reason?: string;
+  follow?: string;
+  contacts?: string[];
+};
 export const area = (
   name: string,
   code = "",
@@ -202,6 +209,17 @@ export class Planning {
         done: t.done,
       });
     }
+    const details = { ...this.details.get(p.id) };
+    let changed = false;
+    for (const t of p.tasks) {
+      const d = details[t.id];
+      if (t.done && d?.follow) {
+        details[t.id] = { ...d, follow: "" };
+        changed = true;
+      }
+    }
+    if (changed)
+      await this.s.write(this.write("tasks/" + p.id, { tasks: details }));
     if (events.length !== n)
       await this.s.write(this.write("events/" + w, { events }));
   }
@@ -361,12 +379,23 @@ export class Planning {
       writes: [this.write("areas", { areas })],
     });
   }
+  role(t: Task) {
+    return this.s.c.roles[this.s.columnFor(t).id];
+  }
+  waiting(t: Task) {
+    return !t.done && ["Delegated", "Pending"].includes(this.role(t) ?? "");
+  }
+  due(p: Project, t: Task) {
+    const d = this.detail(p, t);
+    return this.waiting(t) && !!d.follow && d.follow <= today();
+  }
   detail(p: Project, t: Task): Detail {
     return this.details.get(p.id)?.[t.id] ?? {};
   }
   async setDetail(p: Project, t: Task, d: Detail) {
     this.s.guard(p);
     check(t.id && p.tasks.includes(t));
+    check([d.since, d.follow].every((x) => !x || validDay(x)));
     const tasks = { ...this.details.get(p.id) };
     if (Object.values(d).some(Boolean)) tasks[t.id] = d;
     else delete tasks[t.id];

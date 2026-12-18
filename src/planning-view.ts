@@ -103,7 +103,52 @@ export function planControls(
   };
   btn(tools, prev?.day || "T", now).ariaLabel = "Toggle today";
   btn(tools, "P", details, "emos-plan-open").ariaLabel = "Planning details";
-  keys(card, { w: wAction, b: star, t: now, p: details });
+  const d = api.detail(p, t);
+  function follow() {
+    if (!t.id || !api.waiting(t)) {
+      taskDialog(s, p, t);
+      return;
+    }
+    const m = dialog(s.app, "Follow up · " + t.title),
+      el = m.contentEl;
+    const owner = field(el, "Person or [[link]]", d.owner),
+      reason = field(el, "Waiting for", d.reason),
+      since = field(el, "Since", d.since || today(), "date"),
+      date = field(el, "Follow up", d.follow, "date");
+    const save = (log: boolean) =>
+      api.setDetail(p, t, {
+        ...d,
+        owner: owner.value.trim(),
+        since: since.value,
+        reason: reason.value,
+        follow: date.value,
+        contacts: log ? [...(d.contacts ?? []), today()] : d.contacts,
+      });
+    submit(m, s, "Save", () => save(false));
+    btn(el, "Log contact and clear reminder", () => {
+      date.value = "";
+      s.action(async () => {
+        await save(true);
+        m.close();
+      });
+    });
+    btn(el, "Log contact and reschedule", () =>
+      s.action(async () => {
+        await save(true);
+        m.close();
+      }),
+    );
+    date.focus();
+  }
+  if (api.waiting(t))
+    btn(
+      tools,
+      [api.due(p, t) ? "Contact" : "F", d.owner, d.reason, d.follow]
+        .filter(Boolean)
+        .join(" · "),
+      follow,
+    );
+  keys(card, { f: follow, w: wAction, b: star, t: now, p: details });
 }
 export function planningView(
   root: HTMLElement,
@@ -363,7 +408,7 @@ export function planningView(
     if (i && (i.w < w || (i.day && i.day < (daily ? today() : state.day))))
       return "Overdue";
     if (!daily) return x.item ? "This week" : "Backlog";
-    if (i?.day === today()) return "Today";
+    if (api.due(x.p, x.t) || i?.day === today()) return "Today";
     if (x.item?.bigRock && !i?.day) return "Suggested Big Rocks";
     return x.item ? "This week" : "";
   }

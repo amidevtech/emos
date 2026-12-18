@@ -1056,3 +1056,13 @@ assert.match(p.raw,/First \[\[link\]\]\n- \[ \] second/)
 assert.equal(s.items.length,0)
 assert.throws(()=>M.projectNote(p.raw.replace("## Notes","## Notes\n## Notatka"),M.today(),"x"))
 })
+test("delegation follows column identity and completion silences reminders",async()=>{
+const {s}=setup(),p=await add(s)
+await s.task(p,"A",p.tasks[0],1)
+s.data.config={...defaults,columns:defaults.columns.map(x=>({...x,name:"Stage "+x.id}))}
+const next=s.active[0],t=next.tasks[0]
+await s.plan.setDetail(next,t,{owner:"[[Ola]]",follow:M.today()})
+assert.ok(s.plan.due(next,t))
+await s.task(next,"A",t,5)
+assert.equal(s.plan.detail(next,t).follow,"")
+})

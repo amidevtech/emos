@@ -46,6 +46,10 @@ export const defaults = {
   weeks: "EMOS/Weeks",
   planning: "EMOS/Planning",
   columns: defaultColumns,
+  roles: { 1: "Delegated", 2: "Calendar", 3: "Doing", 4: "Pending" } as Record<
+    string,
+    string
+  >,
   colors: ["#2fc55b", "#679cf2", "#ff6565", "#b9b9b9"],
 };
 export type Config = typeof defaults;

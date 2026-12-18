@@ -78,6 +78,7 @@ export function navigation(
 }
 export class Board extends ItemView {
   state = new PlanState();
+  person = "";
   scopeFilter = 0;
   areaId = "*";
   revision = "";
@@ -231,6 +232,7 @@ export class Board extends ItemView {
       text.toLowerCase().includes(this.filter.toLowerCase());
     const rev = [
       today(),
+      this.person,
       this.scopeFilter,
       this.areaId,
       s.plan.revision,
@@ -249,8 +251,23 @@ export class Board extends ItemView {
       if (this.mode === 2) {
         const f = tools.createEl("select");
         f.ariaLabel = "Kanban filter";
-        for (const text of ["All", "This week", "Today"])
+        for (const text of ["All", "This week", "Today", "Waiting"])
           f.createEl("option", { text });
+        const person = tools.createEl("select");
+        person.ariaLabel = "Person";
+        person.createEl("option", { text: "Everyone", value: "" });
+        for (const name of new Set(
+          [...s.plan.details.values()]
+            .flatMap((x) => Object.values(x).map((d) => d.owner))
+            .filter(Boolean),
+        ))
+          person.createEl("option", { text: name!, value: name! });
+        person.value = this.person;
+        person.onchange = () => {
+          this.person = person.value;
+          this.draw();
+          this.focusFirst();
+        };
         f.selectedIndex = this.scopeFilter;
         f.onchange = () => {
           this.scopeFilter = f.selectedIndex;
@@ -264,6 +281,7 @@ export class Board extends ItemView {
         this.focusFirst();
       };
       btn(tools, "Clear filters", () => {
+        this.person = "";
         this.scopeFilter = 0;
         this.areaId = "*";
         this.filter = "";
@@ -556,11 +574,14 @@ export class Board extends ItemView {
     );
     const matches = (p: Project, t: Task) =>
       (this.areaId === "*" || s.plan.effective(p, t) === this.areaId) &&
+      (!this.person || this.person === s.plan.detail(p, t).owner) &&
       (!this.scopeFilter ||
         (!t.done &&
           (this.scopeFilter === 1
             ? choices.has(t.id)
-            : choices.get(t.id)?.day === today())));
+            : this.scopeFilter === 3
+              ? s.plan.waiting(t)
+              : s.plan.due(p, t) || choices.get(t.id)?.day === today())));
     const table = area.createDiv("emos-table");
     const columns = s.columns;
     table.style.setProperty("--emos-columns", String(columns.length));
@@ -569,7 +590,7 @@ export class Board extends ItemView {
       head.createDiv({ text });
     for (const p of list) {
       if (
-        (this.scopeFilter || this.areaId !== "*") &&
+        (this.person || this.scopeFilter || this.areaId !== "*") &&
         !p.tasks.some((t) => matches(p, t))
       )
         continue;
