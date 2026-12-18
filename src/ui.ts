@@ -1,3 +1,4 @@
+import { planControls } from "./planning-controls";
 import {
   focusControl,
   keys,
@@ -6,7 +7,7 @@ import {
   toolbarKeys,
 } from "./keyboard";
 import { today } from "./planning";
-import { planningView, planControls, PlanState } from "./planning-view";
+import { planningView, PlanState } from "./planning-view";
 import { outline, splitLog } from "./rapid-log";
 import { recoveryBanner } from "./recovery-ui";
 import { ItemView, WorkspaceLeaf, setIcon } from "obsidian";

@@ -1019,7 +1019,7 @@ assert.equal(s.plan.effective(next,next.tasks[0]),a[2].id)
 assert.equal(s.plan.effective(next,next.tasks[1]),a[1].id)
 })
 test("planning move recovers destination before previous week removal",async()=>{
-const {s,files}=setup(),p=await add(s),t=p.tasks[0],item={day:"",bigRock:false}
+const {s,files}=setup(),p=await add(s),t=p.tasks[0],item={day:""}
 await s.plan.choose(p,t,"2026-W53",item)
 const path=s.plan.path("weeks/2026-W53"),raw=files.get(path)
 files.set(path,raw+" ")
@@ -1030,21 +1030,18 @@ await s.resume();await s.resume()
 assert.equal(s.plan.find(t.id).length,1)
 assert.equal(s.plan.get("2026-W53").changes.length,1)
 })
-test("periods and completion snapshots",async()=>{
-const a=M.area("Sec","",1,14);a.goals=[{anchor:"2026-12-28",from:"2026-12-28",count:1,period:14}]
-assert.equal(M.cycle(a,"2027-01-03").end,"2027-01-10")
-a.goals[0].period=0;assert.equal(M.cycle(a,"2027-02-01").end,"2027-02-28")
+test("completion snapshots",async()=>{
 const {s}=setup(),p=await add(s),t=p.tasks[0],d=M.today()
-await s.plan.choose(p,t,week(d),{bigRock:true,day:""})
+await s.plan.choose(p,t,week(d),{day:""})
 await s.task(p,t.title,t,5);await s.refresh(p.path)
-assert.equal(s.plan.results(d,d)[0].big,true)
+assert.equal(s.plan.results(d,d)[0].task,t.id)
 await s.task(s.active[0],t.title,s.active[0].tasks[0],0)
 assert.equal(s.plan.results(d,d).length,0)
 })
 test("planning a day never changes status or rank",async()=>{
 const {s}=setup(),p=await add(s),t=p.tasks[0]
-await assert.rejects(s.plan.choose(p,t,"2027-W01",{day:"2027-01-01",bigRock:true}))
-await s.plan.choose(p,t,"2026-W53",{day:"2027-01-01",bigRock:true})
+await assert.rejects(s.plan.choose(p,t,"2027-W01",{day:"2027-01-01"}))
+await s.plan.choose(p,t,"2026-W53",{day:"2027-01-01"})
 assert.equal(s.active[0].raw,p.raw)
 })
 test("project notes group by capture day outside task markers",async()=>{
@@ -1083,13 +1080,13 @@ await s.task(p,t.title,t,5)
 const report=M.report(s.plan,day)
 await s.plan.save({...s.plan.get(w),closed:M.stamp(),report})
 await s.task(s.active[0],t.title,s.active[0].tasks[0],0)
-assert.equal(M.scores(s.plan,day)[0].total,1)
+assert.equal(s.plan.get(w).report.results.length,1)
 await assert.rejects(s.plan.save(s.plan.get(w)))
 })
 test("planning restart on a vault copy, confirming offline completion and rebuilding without local data", async()=>{
 const {s,files}=setup(),p=await add(s),t=p.tasks[0],w=week(M.today())
 await s.plan.saveAreas(M.template())
-await s.plan.choose(p,t,w,{day:M.today(),bigRock:true})
+await s.plan.choose(p,t,w,{day:M.today()})
 const copy=new Map(files)
 const file=Object.assign(new M.TFile(),{path:p.path,extension:"md",name:"project.md"})
 s.vault.getFolderByPath=path=>path===defaults.projects?{children:[file]}:null
@@ -1120,13 +1117,9 @@ s.vault.create=create
 await s.resume();await s.resume()
 assert.equal(s.plan.results(M.today(),M.today()).length,1)
 })
-test("weekly, fortnight and month boundaries allocate undated work only to unambiguous cycles",()=>{
-const x={week:"2026-W53",day:""},dec={start:"2026-12-01",end:"2026-12-31"}
-assert.equal(M.weekStart(x.week),"2026-12-28")
+test("ISO week boundaries",()=>{
+assert.equal(M.weekStart("2026-W53"),"2026-12-28")
 assert.throws(()=>M.weekStart("2027-W53"))
-assert.equal(M.fitsPeriod(x,dec),false)
-assert.equal(M.fitsPeriod({...x,day:"2026-12-30"},dec),true)
-assert.equal(M.fitsPeriod(x,{start:"2026-12-21",end:"2027-01-03"}),true)
 })
 test("weekly portfolio preserves Matrix order, counts unplanned tasks and freezes review",async()=>{
 const {s,files}=setup()
@@ -1138,7 +1131,7 @@ await s.plan.assign(s.active.filter(p=>p.q===0),areas[0].id)
 await s.plan.assign([sec],areas[4].id)
 const before=s.active.map(p=>[p.id,p.rank,p.q])
 const project=s.active.find(p=>p.id===sec.id),t=project.tasks[0]
-await s.plan.choose(project,t,w,{day,bigRock:true})
+await s.plan.choose(project,t,w,{day})
 const plan=s.plan.get(w)
 await s.plan.save({...plan,baseline:plan.items,skipped:{[areas[7].id]:"Conference"}})
 files.set(project.path,project.raw.replace("- [ ]","- [x]"))
@@ -1146,14 +1139,12 @@ await s.refreshBatch([project.path])
 const first=s.active[0]
 await s.task(first,first.tasks[0].title,first.tasks[0],5)
 const report=M.report(s.plan,start)
-assert.deepEqual(report.quadrants,[1,1,0,0])
-assert.equal(report.rows.find(x=>x.id===areas[0].id).done,0)
-assert.equal(report.rows.find(x=>x.id===areas[4].id).done,1)
-assert.match(report.rows.find(x=>x.id===areas[7].id).status,/Conference/)
+assert.equal(report.results.length,2)
+assert.equal(report.results.find(x=>x.area===areas[4].id).title,t.title)
 await s.plan.save({...s.plan.get(w),closed:M.stamp(),report})
 assert.deepEqual(s.active.map(p=>[p.id,p.rank,p.q]),before)
 await s.plan.saveAreas(areas.map(a=>({...a,name:"New "+a.name})))
-assert.equal(M.scores(s.plan,start).find(x=>x.id===areas[4].id).name,"Security Leader")
+assert.equal(s.plan.get(w).report.results.find(x=>x.area===areas[4].id).label,"Security Leader")
 })
 test("legacy areas migrate to separate files without changing IDs or order", async () => {
   const { s, files } = setup();
@@ -1236,7 +1227,7 @@ test("standalone checkbox, weekly commitment and archive retain identity", async
   await s.route(s.items[0],"single","Call",2,[]);
   const p = s.workItems.find(x=>x.title==="Send invoice"), t = p.tasks[0];
   const day = M.today(), w = week(day);
-  await s.plan.choose(p,t,w,{day,bigRock:true});
+  await s.plan.choose(p,t,w,{day});
   files.set(p.path,p.raw.replace("- [ ] Send invoice","- [x] Send invoice"));
   await s.refresh(p.path);
   assert.match(files.get(p.path), /## Completed[\s\S]*Send invoice ✅/);
@@ -1282,4 +1273,41 @@ test("Kanban includes Q1 standalone tasks alongside projects until archived", as
   }
   await s.archiveTasks();
   assert.deepEqual(s.kanbanItems.map(p => p.id), [project.id]);
+});
+
+test("weekly Areas show Matrix order, overrides, empty roles and completed commitments", async () => {
+  const {s} = setup();
+  const delivery = M.area("Delivery"), leadership = M.area("Leadership"), empty = M.area("Development");
+  await s.plan.saveAreas([leadership, delivery, empty]);
+  const later = await add(s, "Later priority", 1, ["Later task"]);
+  const urgent = await add(s, "Urgent priority", 0, ["Urgent task", "Leadership task"]);
+  await s.plan.assign([later, urgent], delivery.id);
+  const p = s.workItems.find(x => x.id === urgent.id);
+  await s.plan.setDetail(p, p.tasks[1], {area: leadership.id});
+  const w = week(M.today());
+  let groups = s.plan.weekGroups(w);
+  assert.deepEqual(groups.slice(0, 3).map(g => g.id), [leadership.id, delivery.id, empty.id]);
+  assert.deepEqual(groups.find(g => g.id === delivery.id).available.map(x => x.t.title), ["Urgent task", "Later task"]);
+  assert.equal(groups.find(g => g.id === leadership.id).available[0].t.title, "Leadership task");
+  await s.plan.choose(p, p.tasks[0], w, {day: ""});
+  await s.task(p, p.tasks[0].title, p.tasks[0], 5);
+  groups = s.plan.weekGroups(w);
+  assert.equal(groups.find(g => g.id === delivery.id).planned[0].t.done, true);
+  assert.equal(groups.find(g => g.id === delivery.id).available.length, 1);
+  assert.equal(groups.find(g => g.id === empty.id).planned.length, 0);
+  assert.equal(s.plan.weekGroups(w, "leadership task")[0].id, leadership.id);
+  await s.plan.assign([s.workItems.find(x => x.id === urgent.id)], leadership.id);
+  assert.equal(s.plan.weekGroups(w).find(g => g.id === leadership.id).planned.length, 1);
+});
+
+test("legacy Big Rock plans load and new selections omit the retired flag", async () => {
+  const {s,files} = setup(), p = await add(s), t = p.tasks[0], w = week(M.today());
+  const legacy = {...s.plan.get(w), schema: 1, items: [{projectId: p.id, taskId: t.id, areaAtSelection: "", day: "", at: M.stamp(), bigRock: true}]};
+  const path = s.plan.path("weeks/" + w), raw = JSON.stringify(legacy);
+  files.set(path, raw);
+  s.plan.ingest(path, raw);
+  assert.equal(s.plan.weekGroups(w).find(g => g.id === "").planned[0].t.id, t.id);
+  await s.plan.choose(p, t, w, {day: M.today()});
+  assert.equal(s.plan.get(w).items[0].day, M.today());
+  assert.equal(Object.hasOwn(s.plan.get(w).items[0], "bigRock"), false);
 });

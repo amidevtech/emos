@@ -20,20 +20,10 @@ export const validDay = (d: string) =>
   /^\d{4}-\d\d-\d\d$/.test(d) &&
   Number.isFinite(Date.parse(d)) &&
   shift(d, 0) === d;
-export type Goal = {
-  from: string;
-  count: number;
-  period: number;
-  anchor: string;
-};
 export type Area = {
   id: string;
   name: string;
   code: string;
-  goals: Goal[];
-  since: string;
-  pause: string;
-  stale: number;
   archived?: boolean;
 };
 export type Detail = {
@@ -58,25 +48,21 @@ function validateDetail(d: Detail) {
   );
   check(!d.url || /^https:\/\/[^/\s]+/i.test(d.url), "Use an HTTPS event link");
 }
-export const area = (name: string, code = "", count = 0, period = 7): Area => ({
+export const area = (name: string, code = ""): Area => ({
   id: uid(),
   name,
   code,
-  since: today(),
-  pause: "",
-  stale: 0,
-  goals: [{ from: monday(today()), count, period, anchor: monday(today()) }],
 });
 export function template() {
   return [
-    area("FCM", "FCM", 2),
-    area("OMTC Migracja do FCM", "OMTC", 1),
-    area("PT-Link", "PTL", 1, 14),
-    area("CRA", "CRA", 1),
-    area("Security Leader", "SEC", 1),
-    area("RTE", "RTE", 1, 14),
-    area("People Leadership", "PPL", 2),
-    area("Personal Development", "DEV", 1, 14),
+    area("FCM", "FCM"),
+    area("OMTC Migracja do FCM", "OMTC"),
+    area("PT-Link", "PTL"),
+    area("CRA", "CRA"),
+    area("Security Leader", "SEC"),
+    area("RTE", "RTE"),
+    area("People Leadership", "PPL"),
+    area("Personal Development", "DEV"),
   ];
 }
 const safe = (v: string) => typeof v === "string" && /^[\w-]+$/.test(v);
@@ -90,43 +76,16 @@ export function validateAreas(list: Area[]) {
   unique(list.map((a) => a.id));
   unique(list.map((a) => a.name.trim().toLowerCase()));
   unique(list.map((a) => a.code.trim().toLowerCase()).filter(Boolean));
-  for (const a of list) {
-    check(
-      safe(a.id) &&
-        a.name.trim() &&
-        validDay(a.since) &&
-        (!a.pause || validDay(a.pause)) &&
-        Number.isSafeInteger(a.stale) &&
-        a.stale >= 0 &&
-        a.goals.length,
-      "Check area name and dates",
-    );
-    for (const g of a.goals)
-      check(
-        validDay(g.from) &&
-          validDay(g.anchor) &&
-          monday(g.anchor) === g.anchor &&
-          [7, 14, 0].includes(g.period) &&
-          Number.isSafeInteger(g.count) &&
-          g.count >= 0,
-        "Check goal and Monday anchor",
-      );
-  }
+  for (const a of list)
+    check(safe(a.id) && a.name.trim(), "Check area name and ID");
 }
+
 export function weekStart(w: string) {
   const jan4 = w.slice(0, 4) + "-01-04";
   check(/^\d{4}-W\d{2}$/.test(w) && validDay(jan4), "Invalid ISO week");
   const day = shift(monday(jan4), (Number(w.slice(-2)) - 1) * 7);
   check(week(day) === w, "Invalid ISO week");
   return day;
-}
-export function fitsPeriod(
-  x: { day: string; week: string },
-  r: { start: string; end: string },
-) {
-  if (x.day) return x.day >= r.start && x.day <= r.end;
-  const monday = weekStart(x.week);
-  return monday >= r.start && shift(monday, 6) <= r.end;
 }
 export function areaFilePath(folder: string, path: string) {
   return (
@@ -150,7 +109,7 @@ export type Item = {
   taskId: string;
   title?: string;
   areaAtSelection: string;
-  bigRock: boolean;
+  bigRock?: boolean;
   day: string;
   at: string;
 };
@@ -176,27 +135,16 @@ export type Result = {
   q: number;
   at: string;
   planned: string;
-  big: boolean;
+  big?: boolean;
   done: boolean;
 };
-export function cycle(a: Area, d: string) {
-  const g = a.goals.filter((x) => x.from <= d).at(-1);
-  const period = g?.period ?? 7;
-  const start =
-    period === 0
-      ? d.slice(0, 8) + "01"
-      : period === 7
-        ? monday(d)
-        : shift(
-            g!.anchor,
-            14 *
-              Math.floor((Date.parse(d) - Date.parse(g!.anchor)) / 1209600000),
-          );
-  const end = period
-    ? shift(start, period - 1)
-    : shift(shift(start, 32).slice(0, 8) + "01", -1);
-  return { start, end, count: g?.count ?? 0 };
-}
+export type PlannedTask = { p: Project; t: Task; item?: Item };
+export type WeekGroup = {
+  id: string;
+  name: string;
+  planned: PlannedTask[];
+  available: PlannedTask[];
+};
 export class Planning {
   constructor(public s: Store) {}
   raw = new Map<string, string>();
@@ -242,29 +190,6 @@ export class Planning {
   }
   revision = 0;
   events = new Map<string, Result[]>();
-  openRocks() {
-    const outstanding = new Map<
-      string,
-      { area: string; day: string; week: string }
-    >();
-    const active = new Map(
-      this.s.workItems.filter((p) => !p.closed).map((p) => [p.id, p]),
-    );
-    for (const plan of this.weeks.values())
-      if (!plan.closed)
-        for (const item of plan.items) {
-          if (!item.bigRock) continue;
-          const p = active.get(item.projectId),
-            t = p?.tasks.find((x) => x.id === item.taskId);
-          if (p && t && !t.done)
-            outstanding.set(t.id, {
-              area: this.effective(p, t),
-              day: item.day,
-              week: plan.week,
-            });
-        }
-    return [...outstanding.values()];
-  }
   results(start: string, end: string) {
     const last = new Map<string, Result>();
     for (const [, events] of [...this.events].sort(([x], [y]) =>
@@ -288,8 +213,7 @@ export class Planning {
     for (const t of p.tasks) {
       if (!t.id || !before.has(t.id) || before.get(t.id) === t.done) continue;
       const area = this.effective(p, t),
-        plan = this.find(t.id)[0],
-        item = plan?.items.find((i) => i.taskId === t.id);
+        plan = this.find(t.id)[0];
       events.push({
         id: uid(),
         task: t.id,
@@ -300,7 +224,6 @@ export class Planning {
         q: p.q,
         at,
         planned: plan?.week ?? "",
-        big: !!item?.bigRock,
         done: t.done,
       });
     }
@@ -350,12 +273,34 @@ export class Planning {
     }
     return this.index.get(id) ?? [];
   }
-  async choose(
-    p: Project,
-    t: Task,
-    w: string,
-    item: Pick<Item, "day" | "bigRock"> | null,
-  ) {
+  weekGroups(w: string, filter = ""): WeekGroup[] {
+    const selected = new Map(this.get(w).items.map((i) => [i.taskId, i]));
+    const groups = new Map<string, WeekGroup>();
+    const add = (id: string) => {
+      let group = groups.get(id);
+      if (!group) {
+        group = { id, name: this.label(id), planned: [], available: [] };
+        groups.set(id, group);
+      }
+      return group;
+    };
+    for (const a of this.areas) if (!a.archived) add(a.id);
+    for (const p of this.s.workItems)
+      for (const t of p.tasks) {
+        const item = selected.get(t.id);
+        if (!item && (p.closed || t.done)) continue;
+        const id = this.effective(p, t);
+        const text = [p.title, t.title, this.label(id)].join(" ").toLowerCase();
+        if (!text.includes(filter.toLowerCase())) continue;
+        const group = add(id);
+        (item ? group.planned : group.available).push({ p, t, item });
+      }
+    if (!filter) add("");
+    return [...groups.values()].filter(
+      (g) => !filter || g.planned.length || g.available.length,
+    );
+  }
+  async choose(p: Project, t: Task, w: string, item: Pick<Item, "day"> | null) {
     this.s.guard(p);
     check(
       ![...this.s.errors.keys()].some((path) =>
@@ -385,7 +330,7 @@ export class Planning {
       delete skipped[id];
       const items = plan.items.filter((i) => i.taskId !== t.id);
       items.push({
-        ...item,
+        day: item.day,
         projectId: p.id,
         taskId: t.id,
         at,
@@ -459,10 +404,6 @@ export class Planning {
         Object.assign(a, {
           id: f.emos_id,
           code: f.emos_code ?? "",
-          goals: f.emos_goals ?? a.goals,
-          since: f.emos_since ?? today(),
-          pause: f.emos_pause ?? "",
-          stale: f.emos_stale ?? 0,
         });
         if (f.emos_archived) a.archived = true;
         validateAreas([a]);
@@ -550,11 +491,7 @@ export class Planning {
           Array.isArray(plan.changes),
       );
       check(
-        !plan.closed ||
-          (plan.report &&
-            Array.isArray(plan.report.rows) &&
-            Array.isArray(plan.report.results) &&
-            Array.isArray(plan.report.quadrants)),
+        !plan.closed || (plan.report && Array.isArray(plan.report.results)),
         "Invalid frozen report",
       );
       check(
@@ -570,7 +507,7 @@ export class Planning {
             safe(i.projectId) &&
             (!i.areaAtSelection || safe(i.areaAtSelection)) &&
             (!i.day || (validDay(i.day) && week(i.day) === plan.week)) &&
-            typeof i.bigRock === "boolean",
+            (i.bigRock === undefined || typeof i.bigRock === "boolean"),
         );
       this.weeks.set(plan.week, plan);
     }
@@ -641,10 +578,6 @@ export class Planning {
         emos_name: a.name,
         emos_order: order,
         emos_code: a.code,
-        emos_since: a.since,
-        emos_goals: a.goals,
-        emos_pause: a.pause,
-        emos_stale: a.stale,
         emos_archived: !!a.archived,
       };
       const after =

@@ -75,7 +75,7 @@ export function shortcuts(app: App) {
   const sections = [
     [
       "Planning · Kanban",
-      ["W / B", "Week / Big Rock"],
+      ["W", "Add to / remove from week"],
       ["T / P", "Today / schedule"],
       ["F", "Follow up in Delegated or Pending"],
       ["X", "Complete"],

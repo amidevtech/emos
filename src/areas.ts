@@ -1,6 +1,6 @@
 import { open as openNote } from "./forms";
-import { cycle, area, template, today, shift, type Area } from "./planning";
-import { caption, ask, btn, dialog, submit, select, areaSelect } from "./forms";
+import { area, template, type Area } from "./planning";
+import { ask, btn, dialog, submit, areaSelect } from "./forms";
 import { check, uid, type Project } from "./model";
 import type { Store, Write } from "./store";
 export function field(
@@ -61,63 +61,16 @@ export function areaSettings(parent: HTMLElement, s: Store) {
 
   const edit = (old?: Area) => {
     const a = old ?? area(""),
-      g = a.goals.at(-1)!,
       m = dialog(s.app, old ? "Edit area" : "New area"),
       body = m.contentEl;
     const name = field(body, "Area name", a.name),
       code = field(body, "Abbreviation", a.code);
-    body.createEl("strong", { text: "Key task goal" });
-    body.createEl("small", {
-      text: "Set a target for key tasks. Use 0 for no minimum.",
-    });
-    const targets = body.createDiv("emos-pair"),
-      goal = field(targets, "Target", String(g.count), "number"),
-      period = select(
-        targets,
-        ["Weekly", "Fortnightly", "Monthly"],
-        [7, 14, 0].indexOf(g.period),
-      ),
-      dates = body.createDiv("emos-pair"),
-      anchor = field(dates, "First Monday of cycle", g.anchor, "date"),
-      from = field(
-        dates,
-        "Goal effective from",
-        old
-          ? g.period
-            ? shift(cycle(a, today()).end, 1)
-            : shift(today().slice(0, 8) + "01", 32).slice(0, 8) + "01"
-          : g.from,
-        "date",
-      ),
-      alerts = body.createDiv("emos-pair"),
-      pause = field(alerts, "Pause through", a.pause, "date"),
-      stale = field(alerts, "Days without progress", String(a.stale), "number");
-    caption(period, "Goal period");
-    name.placeholder = "Project or responsibility";
-    code.placeholder = "Optional";
-    body.createEl("small", {
-      text: "Set days without progress to 0 to turn off warnings.",
-    });
     submit(m, s, "Save area", async () => {
       const next = {
         ...a,
         name: name.value.trim(),
         code: code.value.trim(),
-        pause: pause.value,
-        stale: Number(stale.value),
       };
-      const count = Number(goal.value),
-        days = [7, 14, 0][period.selectedIndex]!;
-      if (
-        !old ||
-        count !== g.count ||
-        days !== g.period ||
-        anchor.value !== g.anchor
-      )
-        next.goals = [
-          ...a.goals.filter((x) => old && x.from < from.value),
-          { count, period: days, anchor: anchor.value, from: from.value },
-        ];
       const list = s.plan.areas;
       check(!old || list.includes(old), "Area changed");
       await save(
@@ -139,19 +92,7 @@ export function areaSettings(parent: HTMLElement, s: Store) {
             s.app,
             "Add these areas to your existing list?\n\n" +
               items
-                .map(
-                  (x) =>
-                    x.name +
-                    " · " +
-                    x.code +
-                    (x.goals[0]!.count
-                      ? " · ★ " +
-                        x.goals[0]!.count +
-                        " every " +
-                        x.goals[0]!.period +
-                        " days"
-                      : " · No minimum"),
-                )
+                .map((x) => [x.name, x.code].filter(Boolean).join(" · "))
                 .join("\n"),
           )
         )
@@ -205,27 +146,7 @@ export function areaSettings(parent: HTMLElement, s: Store) {
       });
       const description = info.createSpan();
       description.createEl("strong", { text: a.name });
-      const g = cycle(a, today());
-      description.createEl("small", {
-        text: [
-          a.archived
-            ? "Archived"
-            : a.pause >= today()
-              ? "Paused"
-              : g.count
-                ? "★ " +
-                  g.count +
-                  " per " +
-                  (shift(g.start, 14) <= g.end
-                    ? "month"
-                    : shift(g.start, 6) === g.end
-                      ? "week"
-                      : "fortnight")
-                : "No minimum",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      });
+      if (a.archived) description.createEl("small", { text: "Archived" });
       const row = line.createDiv("emos-tools");
       const note = s.plan.notePath(a.id);
       if (note) btn(row, "Open note", () => openNote(s, note));

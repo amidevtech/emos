@@ -78,12 +78,11 @@ On first opening Inbox through EMOS, the plugin backs up a legacy Inbox to `EMOS
 Use Node.js 22+ and npm. Run `npm ci`, then `npm run dev` for watch mode or `npm run build` for release files. Run `npm test` and `npm run lint` before releasing. Automated tests use an in-memory vault. Desktop UI, keyboard navigation, theme compatibility and real sync behavior also require manual testing.
 ## Weekly planning
 
-In **Settings → EMOS → Areas**, start empty or preview the optional Dev template. Add any number of areas. Use **Assign projects** to preview a bulk change, or open a single project's sidebar. Tasks inherit the project area unless you override it in the task form. Set targets per week, fortnight (Monday anchor) or calendar month. Zero disables the minimum.
+In **Settings → EMOS → Areas**, add and order your roles. Tasks inherit their project's area, with an optional override in the task form.
 
-1. **Open weekly planning** to decide urgent projects, pick tasks in Matrix order, skip an area with a reason and confirm a baseline. Planning leaves rank and status intact.
-2. **Open today** to choose daily work and resolve overdue items. On a focused Kanban or Planning task, use **W** for the week, **B** for a Big Rock, **T** for today, **P** for a date or removal and **X** to complete. **Plan selected task** opens the same date controls. In Week use arrows or J/K, Enter and Esc to explore areas.
-3. Map column behavior in settings. **F** on Delegated or Pending edits a follow-up. Log a contact separately from completing a task. Calendar records a local reservation after you book time in Outlook. EMOS does not connect to Outlook. Use Kanban filters for week, day, waiting, person or area. Enable **Compact Kanban** for denser rows.
-4. **Open weekly review** to compare targets with actual completions and inspect eight weeks of history. Move unfinished work or return it to the backlog before closing. A closed report is frozen. Preview an optional export to the weekly note.
+1. Open **Week** and choose a week. Each Area shows its planned tasks and an expandable **Choose tasks** list in Matrix priority order. Use **Add to week**, **Remove from week** or **Set day**. Changes save immediately. Completed tasks stay visible in the selected week.
+2. Open **Today** for scheduled tasks, follow-ups and overdue work. On a focused task, use **W** for the week, **T** for today, **P** for a date and **X** to complete. **Plan selected task** opens the date controls.
+3. Open **Review** for completed and unfinished tasks by Area. Move unfinished tasks to the next week or remove them before closing the week. Closed completion records retain their original labels. Export uses a preview.
 
 Use **Structured Inbox → Add to project → Note** or **Add note** in project details to append dated Markdown without creating a task.
 

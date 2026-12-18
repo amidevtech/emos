@@ -568,17 +568,6 @@
   margin: auto;
   padding: 12px;
 }
-.emos-layout {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-.emos-roles {
-  width: clamp(190px, 29%, 320px);
-  display: grid;
-  gap: 6px;
-}
-.emos-roles button,
 .emos-action .emos-title {
   white-space: normal;
   height: auto;
@@ -587,18 +576,6 @@
   padding: 7px;
   width: 100%;
   overflow-wrap: anywhere;
-}
-.emos-agenda {
-  flex: 1;
-  min-width: 0;
-}
-.emos-summary {
-  background: var(--background-secondary);
-  padding: 14px;
-  border-radius: 10px;
-  margin: 12px 0;
-  font-size: var(--font-ui-small);
-  line-height: 1.8;
 }
 .emos-action {
   border: 1px solid var(--background-modifier-border);
@@ -623,17 +600,6 @@
   background: transparent;
   box-shadow: none;
   padding-left: 0;
-}
-@container (max-width:620px) {
-  .emos-roles {
-    width: 100%;
-  }
-  .emos-layout:not(.emos-drill)
-    .emos-roles:not([style*="display: none"])
-    + .emos-agenda,
-  .emos-drill .emos-roles {
-    display: none;
-  }
 }
 .emos-task {
   flex-wrap: wrap;
@@ -897,100 +863,6 @@
   margin-inline: auto 6px;
   font-variant-numeric: tabular-nums;
 }
-.emos-overview {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 1px;
-  background: var(--emos-line);
-  border: 1px solid var(--emos-line);
-  border-radius: 12px;
-  overflow: hidden;
-}
-.emos-overview > div {
-  display: grid;
-  align-content: space-between;
-  gap: 5px;
-  background: var(--emos-panel);
-  padding: 11px 14px;
-}
-.emos-overview small,
-.emos-mix {
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-}
-.emos-overview strong {
-  font-size: 1.35em;
-  font-variant-numeric: tabular-nums;
-}
-.emos-overview > div:nth-child(2) strong {
-  color: var(--text-accent);
-}
-.emos-mix {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  padding: 12px 2px 20px;
-}
-.emos-mix span + span::before {
-  content: "";
-  display: inline-block;
-  background: var(--emos);
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  margin-right: 5px;
-}
-.emos-plan .emos-layout {
-  gap: 22px;
-}
-.emos-root .emos-roles button.emos-role-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  padding: 12px;
-  background: var(--emos-panel);
-  border: 1px solid var(--emos-line);
-  border-radius: 11px;
-  color: var(--text-normal);
-  line-height: 1.4;
-}
-.emos-root .emos-roles button.emos-role-card.mod-cta {
-  background: var(--emos-accent);
-  border-color: var(--interactive-accent);
-}
-.emos-role-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.emos-role-heading strong {
-  font-size: var(--font-ui-small);
-}
-.emos-role-heading span,
-.emos-agenda h4 span {
-  border-radius: 6px;
-  background: var(--emos-soft);
-  padding: 2px 6px;
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-}
-.emos-role-card small {
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-}
-.emos-agenda h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 18px 0 9px;
-  font-size: var(--font-ui-small);
-}
-.emos-agenda > .emos-tools:empty {
-  display: none;
-}
 .emos-root .emos-action button.emos-title:not(.mod-cta) {
   background: transparent;
   color: var(--text-normal);
@@ -1006,21 +878,22 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-@container (min-width:621px) {
-  .emos-root .emos-agenda button.emos-back-areas {
-    display: none;
-  }
+.emos-week-area {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
 }
-@container (max-width:760px) {
-  .emos-overview {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .emos-overview > div {
-    padding: 9px;
-  }
+.emos-week-area h3 {
+  margin: 0 0 16px;
 }
-@container (max-width:360px) {
-  .emos-overview {
-    grid-template-columns: repeat(2, 1fr);
-  }
+.emos-week-area h4 {
+  margin: 12px 0;
+}
+.emos-week-area summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+.emos-week-area > p {
+  color: var(--text-muted);
 }

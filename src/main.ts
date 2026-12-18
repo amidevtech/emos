@@ -302,7 +302,6 @@ export default class Emos extends Plugin {
     if (i === 4) {
       leaf.view.state.mode = mode;
       if (mode === "Today") {
-        leaf.view.state.project = "";
         leaf.view.filter = "";
       }
       leaf.view.draw();

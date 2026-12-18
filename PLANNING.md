@@ -1,3 +1,5 @@
+> Aktualizacja implementacji: plan tygodnia pokazuje wybrane i dostępne zadania według Areas, w kolejności Matrycy. Big Rocks, cele okresowe, statystyki i wymuszone decyzje Q1 zostały wycofane. Today służy do pracy z datami, a Review do przeglądu wykonanych i niewykonanych zadań. Poniższy dokument zachowuje wcześniejszy projekt jako kontekst historyczny. Aktualny opis obsługi znajduje się w README.md.
+
 # EMOS — Engineering Manager OS
 
 ## Plan implementacji · odpowiedzialności, priorytety i realizacja
