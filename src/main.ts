@@ -155,7 +155,7 @@ export default class Emos extends Plugin {
         callback: () => go(i),
       });
     });
-    this.addRibbonIcon("layout-dashboard", "Open " + this.manifest.name, () =>
+    this.addRibbonIcon("notebook-pen", "Open " + this.manifest.name, () =>
       go(0),
     );
     this.addCommand({

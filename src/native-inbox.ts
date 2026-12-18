@@ -116,7 +116,6 @@ export function registerInbox(
     name: "Quick capture",
     callback: () => openBoardInbox(true),
   });
-  plugin.addRibbonIcon("notebook-pen", "Open inbox", () => s.openNote());
   const draftKey = "emos.rapid-log.draft";
   plugin.addCommand({
     id: "recover-inbox-draft",
