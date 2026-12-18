@@ -84,6 +84,7 @@ export class Details extends ItemView {
       });
       return;
     }
+    el.style.setProperty("--emos", this.s.c.colors[p.q]!);
     el.createEl("h3", { text: p.title });
     el.createEl("small", {
       text:

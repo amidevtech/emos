@@ -1,6 +1,6 @@
 import { outline, splitLog } from "./rapid-log";
 import { recoveryBanner } from "./recovery-ui";
-import { ItemView, WorkspaceLeaf } from "obsidian";
+import { ItemView, WorkspaceLeaf, setIcon } from "obsidian";
 import {
   groups,
   done as doneColumn,
@@ -28,20 +28,25 @@ export function navigation(
   go: (mode: number) => void,
   inbox: (quick: boolean) => void,
 ) {
-  btn(
-    bar,
-    "Inbox",
-    () => inbox(false),
-    mode === -1 ? "mod-cta" : "emos-notebook",
-  );
-  names.forEach((name, i) =>
-    btn(
-      bar,
-      name + (i === 0 ? " " + s.items.length : ""),
-      () => go(i),
-      i === mode ? "mod-cta" : "",
-    ),
-  );
+  const tab = (
+    label: string,
+    icon: string,
+    index: number,
+    click: () => void,
+  ) => {
+    const button = btn(bar, "", click, index === mode ? "mod-cta" : "");
+    const glyph = button.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(glyph, icon);
+    button.createSpan({ text: label });
+    return button;
+  };
+  tab("Inbox", "inbox", -1, () => inbox(false));
+  const icons = ["list-tree", "layout-grid", "columns-3", "archive"];
+  names.forEach((name, i) => {
+    const button = tab(name, icons[i]!, i, () => go(i));
+    if (i === 0)
+      button.createSpan({ cls: "emos-count", text: String(s.items.length) });
+  });
   btn(bar, "+ Quick capture", () => inbox(true), "emos-capture");
 }
 export class Board extends ItemView {
@@ -260,16 +265,18 @@ export class Board extends ItemView {
     card.dataset.emosId = p.id;
     card.style.setProperty("--emos", this.s.c.colors[p.q]!);
     const done = p.tasks.filter((t) => t.done).length;
-    card.createEl("small", {
-      text:
-        "Q" +
-        (p.q + 1) +
-        " · " +
-        done +
-        "/" +
-        p.tasks.length +
-        (p.closed && done < p.tasks.length ? " · Open tasks" : ""),
-    });
+    const meta = card.createEl("small", { cls: "emos-progress" });
+    meta.createSpan({ cls: "emos-priority", text: "Q" + (p.q + 1) });
+    if (p.tasks.length) {
+      const track = meta.createSpan({ cls: "emos-track" });
+      track.style.setProperty(
+        "--progress",
+        (100 * done) / p.tasks.length + "%",
+      );
+    }
+    meta.createSpan({ text: done + "/" + p.tasks.length });
+    if (p.closed && done < p.tasks.length)
+      meta.createSpan({ text: "Open tasks" });
     const inspect = () => this.s.inspect(p, this.mode === 1);
     const title = btn(card, p.title, inspect, "emos-title");
     if (this.mode === 1) {
@@ -307,9 +314,10 @@ export class Board extends ItemView {
       const col = grid.createDiv("emos-group");
       col.style.setProperty("--emos", s.c.colors[q]!);
       const items = list.filter((p) => p.q === q);
-      col.createEl("h3", {
-        text: "Q" + (q + 1) + " · " + name + "  (" + items.length + ")",
-      });
+      const heading = col.createEl("h3");
+      heading.createSpan({ cls: "emos-priority", text: "Q" + (q + 1) });
+      heading.createSpan({ text: name });
+      heading.createSpan({ cls: "emos-count", text: String(items.length) });
       col.createEl("small", {
         text:
           (q < 2 ? "Important" : "Less important") +
@@ -328,7 +336,7 @@ export class Board extends ItemView {
       });
       items.forEach((p, i) => {
         const card = col.createDiv("emos-card");
-        card.createEl("small", { text: String(i + 1) + " · " });
+        card.createEl("small", { cls: "emos-rank", text: String(i + 1) });
         this.topic(card, p);
         if (this.filter) return;
         drag(card, s, { p });

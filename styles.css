@@ -1,13 +1,21 @@
+/* Shared surfaces follow the active Obsidian theme. */
+:is(.emos-root, .emos-editor-nav, .emos-detail, .emos-form) {
+  --emos-line: color-mix(in srgb, var(--text-normal) 10%, transparent);
+  --emos-soft: color-mix(in srgb, var(--text-normal) 5%, transparent);
+  --emos-panel: color-mix(
+    in srgb,
+    var(--background-secondary) 55%,
+    var(--background-primary)
+  );
+  --emos-accent: color-mix(in srgb, var(--interactive-accent) 15%, transparent);
+  font-size: var(--font-ui-small);
+}
 .workspace-leaf-content .view-content.emos-root {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding: 0;
   container-type: inline-size;
-}
-.emos-root,
-.emos-form {
-  font-size: var(--font-ui-small);
 }
 .emos-bar {
   display: flex;
@@ -18,26 +26,73 @@
 .emos-editor-nav,
 .emos-root > .emos-bar {
   flex-shrink: 0;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--background-modifier-border);
+  padding: 10px 16px;
+  gap: 4px;
+  border-bottom: 1px solid var(--emos-line);
   background: var(--background-primary);
 }
-.emos-editor-nav .emos-capture,
-.emos-root .emos-capture {
-  margin-inline-start: auto;
-}
-.emos-bar input[type="search"] {
-  width: 132px;
-}
-.emos-editor-nav button,
-.emos-root button,
-.emos-root select {
+:is(.emos-editor-nav, .emos-root, .emos-detail .emos-bar) button {
   font-size: var(--font-ui-smaller);
+  font-weight: 500;
   max-width: 100%;
   padding: 4px 9px;
   white-space: normal;
   height: auto;
   min-height: 26px;
+  border-radius: 7px;
+  border: none;
+  box-shadow: none;
+}
+:is(.emos-editor-nav, .emos-root, .emos-detail .emos-bar) button:not(.mod-cta) {
+  color: var(--text-muted);
+  background: var(--emos-soft);
+}
+:is(.emos-editor-nav, .emos-root, .emos-detail .emos-bar)
+  button:not(.mod-cta):hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+:is(.emos-editor-nav, .emos-root > .emos-bar) button {
+  min-height: 32px;
+  gap: 6px;
+  font-size: var(--font-ui-small);
+}
+:is(.emos-editor-nav, .emos-root > .emos-bar) button:not(.mod-cta) {
+  background: transparent;
+}
+:is(.emos-editor-nav, .emos-root > .emos-bar) button.mod-cta {
+  color: var(--text-accent);
+  background: var(--emos-accent);
+  font-weight: 600;
+}
+:is(.emos-editor-nav, .emos-root > .emos-bar) button svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+:is(.emos-editor-nav, .emos-root > .emos-bar) button.emos-capture {
+  margin-inline-start: auto;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  padding-inline: 12px;
+}
+:is(.emos-editor-nav, .emos-root > .emos-bar) button.emos-capture:hover {
+  background: var(--interactive-accent-hover);
+  color: var(--text-on-accent);
+}
+.emos-bar input[type="search"] {
+  width: clamp(120px, 15cqi, 210px);
+  height: 32px;
+  background-color: var(--emos-soft);
+  border: 1px solid var(--emos-line);
+  border-radius: 8px;
+  margin-inline-start: 4px;
+  box-shadow: none;
+}
+:is(.emos-root, .emos-editor-nav, .emos-detail)
+  :is(button, input):focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
 }
 .emos-scroll {
   overflow: auto;
@@ -45,158 +100,292 @@
   padding: 16px;
   scroll-padding: 54px 0 0 214px;
 }
-.emos-inbox {
-  max-width: 780px;
-  margin: auto;
+.emos-count,
+.emos-priority {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 0.85em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--emos-soft);
+  border-radius: 6px;
+  padding: 2px 6px;
+  min-width: 20px;
 }
-.emos-text,
-.emos-form pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.55;
-  padding-block: 10px;
+.emos-priority {
+  color: color-mix(in srgb, var(--emos) 45%, var(--text-normal));
+  background: color-mix(in srgb, var(--emos) 15%, transparent);
+}
+.emos-progress {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.emos-track {
+  width: 45px;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(
+    to right,
+    var(--emos) var(--progress),
+    var(--emos-line) var(--progress)
+  );
 }
 .emos-root small,
-.emos-form small {
+.emos-form small,
+.emos-detail > small {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
-}
-.emos-form {
-  display: grid;
-  gap: 12px;
-}
-.emos-form textarea {
-  min-height: 130px;
-  resize: vertical;
-  line-height: 1.5;
-}
-.emos-form input,
-.emos-form select {
-  width: 100%;
-}
-.emos-warn {
-  padding: 12px;
-  background: var(--background-modifier-error);
-  margin-bottom: 10px;
-}
-.emos-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  min-height: 100%;
-}
-.emos-group {
-  border-radius: 12px;
-  padding: 14px;
-  background: color-mix(in srgb, var(--emos) 11%, var(--background-primary));
-  border-top: 4px solid var(--emos);
-  min-height: 200px;
-}
-.emos-group h3 {
-  margin: 0 0 4px;
-  font-size: var(--font-ui-medium);
 }
 .emos-card,
 .emos-task {
   background: var(--background-primary);
-  border-radius: 8px;
-  box-shadow: var(--shadow-s);
-  padding: 12px;
-  margin: 10px 0;
-  border: 1px solid var(--background-modifier-border);
-  border-inline-start: 4px solid var(--emos, var(--color-yellow));
+  border: 1px solid var(--emos-line);
+  border-radius: 10px;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 4%);
   overflow-wrap: anywhere;
 }
-.emos-card[draggable="true"],
-.emos-task[draggable="true"] {
-  cursor: grab;
+.emos-card:hover,
+.emos-task:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--emos, var(--interactive-accent)) 45%,
+    var(--emos-line)
+  );
 }
-.emos-card > .emos-bar {
-  margin-top: 8px;
-}
-.emos-root button.emos-title {
+.emos-root button.emos-title:not(.mod-cta),
+.emos-root button.emos-title:not(.mod-cta):hover {
   display: block;
   color: var(--text-normal);
-  text-align: left;
-  background: none;
-  box-shadow: none;
-  padding: 4px 0;
+  text-align: start;
+  background: transparent;
+  padding: 3px 0;
   font-size: var(--font-ui-small);
-  font-weight: 550;
+  font-weight: 600;
+  line-height: 1.4;
   overflow-wrap: anywhere;
+  min-width: 0;
 }
-.emos-root button.emos-title:hover {
+.emos-root button.emos-title:not(.mod-cta):hover {
   color: var(--text-accent);
+}
+
+/* Matrix */
+.emos-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-height: 100%;
+}
+.emos-group {
+  border-radius: 15px;
+  padding: 16px;
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--emos) 7%, transparent),
+      transparent 180px
+    ),
+    var(--emos-panel);
+  border: 1px solid color-mix(in srgb, var(--emos) 18%, var(--emos-line));
+  min-height: 200px;
+}
+.emos-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 4px;
+  font-size: var(--font-ui-medium);
+  letter-spacing: -0.015em;
+}
+.emos-group .emos-count {
+  margin-inline-start: auto;
+  color: var(--text-muted);
+}
+.emos-group > small {
+  display: block;
+  margin-bottom: 15px;
+}
+.emos-group .emos-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 7px;
+  padding: 9px 12px;
+}
+.emos-group .emos-title {
+  flex: 1 1 100px;
+}
+.emos-group .emos-progress {
+  order: 1;
+}
+.emos-group .emos-progress .emos-priority {
+  display: none;
+}
+.emos-rank {
+  min-width: 1.25em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kanban and closed projects */
+.emos-table {
+  width: 100%;
+  min-width: calc(200px + 135px * var(--emos-columns));
+  border: 1px solid var(--emos-line);
+  border-radius: 12px;
 }
 .emos-row {
   display: grid;
   grid-template-columns: 200px repeat(var(--emos-columns), minmax(135px, 1fr));
-  min-width: calc(200px + 135px * var(--emos-columns));
   overflow-wrap: anywhere;
 }
+.emos-row + .emos-row {
+  border-top: 1px solid var(--emos-line);
+}
 .emos-row > div {
-  padding: 10px;
-  border-bottom: 1px solid var(--background-modifier-border);
-  border-inline-end: 1px solid var(--background-modifier-border);
+  padding: 9px 7px;
+  min-width: 0;
+}
+.emos-row > div + div {
+  border-inline-start: 1px solid var(--emos-soft);
 }
 .emos-row > div:first-child {
   position: sticky;
   left: 0;
   z-index: 1;
-  background: var(--background-secondary);
+  background: var(--emos-panel);
+  padding-inline: 13px;
 }
-.emos-row > .emos-topic {
-  border-inline-start: 5px solid var(--emos);
+.emos-row:hover .emos-cell {
+  background: var(--emos-soft);
 }
 .emos-head {
   position: sticky;
   top: 0;
   z-index: 2;
-  font-weight: 650;
-  background: var(--background-secondary);
+  font-weight: 600;
+  background: var(--emos-panel);
+  border-radius: 12px 12px 0 0;
 }
 .emos-head > div {
-  border-top: 3px solid var(--background-modifier-border);
+  padding: 13px;
+}
+.emos-head > div:first-child {
+  border-start-start-radius: 12px;
+}
+.emos-row:last-child .emos-topic {
+  border-end-start-radius: 12px;
+}
+.emos-head > div:not(:first-child)::before {
+  content: "";
+  display: inline-block;
+  background: var(--lane-color, var(--text-muted));
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-inline-end: 8px;
+  vertical-align: 1px;
 }
 .emos-head > div:nth-child(2) {
-  border-color: #85ade4;
+  --lane-color: var(--color-blue);
 }
-.emos-head > div:nth-child(3) {
-  border-color: #baa0ec;
+.emos-head > div:nth-child(3n) {
+  --lane-color: var(--color-purple);
 }
-.emos-head > div:nth-child(4) {
-  border-color: #589bc9;
+.emos-head > div:nth-child(3n + 4) {
+  --lane-color: var(--color-cyan);
 }
-.emos-head > div:nth-child(5) {
-  border-color: #eeac6e;
+.emos-head > div:nth-child(3n + 5) {
+  --lane-color: var(--color-orange);
 }
 .emos-head > div:nth-child(6) {
-  border-color: #dd959a;
+  --lane-color: var(--color-pink);
 }
-.emos-head > div:nth-child(7) {
-  border-color: #61b284;
+.emos-head > div:last-child {
+  --lane-color: var(--color-green);
 }
-.emos-topic button {
-  margin: 2px;
+.emos-root .emos-topic button:not(.emos-title) {
+  background: transparent;
+  padding-inline: 5px;
+  margin-inline-end: 4px;
 }
 .emos-task {
   display: flex;
   align-items: flex-start;
   gap: 5px;
-  padding: 6px;
-  margin: 0 0 6px;
-  background: color-mix(in srgb, var(--emos) 10%, var(--background-primary));
+  padding: 9px 7px;
+  background: color-mix(in srgb, var(--emos) 6%, var(--emos-panel));
+  border-color: color-mix(in srgb, var(--emos) 15%, var(--emos-line));
+}
+.emos-task + .emos-task {
+  margin-top: 6px;
 }
 .emos-task input {
   flex-shrink: 0;
-  margin-top: 6px;
+  margin: 2px 1px 0 0;
 }
-.emos-task .emos-title {
-  min-width: 0;
+.emos-root .emos-task button.emos-title:not(.mod-cta) {
+  font-weight: 500;
+  padding: 0;
+  min-height: 1.4em;
 }
 .emos-cell:last-child .emos-title {
   text-decoration: line-through;
   opacity: 0.72;
+}
+.emos-root .emos-collapse {
+  display: none;
+}
+@container (max-width:680px) {
+  .emos-grid {
+    grid-template-columns: 1fr;
+  }
+  .emos-table {
+    border: none;
+    min-width: 0;
+  }
+  .emos-row {
+    display: block;
+    border: 1px solid var(--emos-line);
+    border-radius: 12px;
+    margin-bottom: 12px;
+  }
+  .emos-row > .emos-topic {
+    border-radius: 11px;
+  }
+  .emos-head,
+  .emos-cell:empty,
+  .emos-collapsed .emos-cell {
+    display: none;
+  }
+  .emos-cell::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .emos-scroll {
+    scroll-padding: 16px;
+    padding: 10px;
+  }
+  .emos-root .emos-collapse {
+    display: inline-flex;
+  }
+}
+
+/* Drag feedback */
+.emos-card[draggable="true"],
+.emos-task[draggable="true"],
+.emos-handle {
+  cursor: grab;
+}
+.emos-handle {
+  color: var(--text-muted);
+  user-select: none;
+  opacity: 0.65;
 }
 .emos-target {
   outline: 2px dashed var(--interactive-accent);
@@ -208,49 +397,75 @@
 .emos-below {
   box-shadow: 0 4px var(--interactive-accent);
 }
-@container (max-width:680px) {
-  .emos-grid {
-    grid-template-columns: 1fr;
-  }
-  .emos-row {
-    display: block;
-    min-width: 0;
-    border: 1px solid var(--background-modifier-border);
-    margin-bottom: 12px;
-  }
-  .emos-head,
-  .emos-cell:empty {
-    display: none;
-  }
-  .emos-cell:before {
-    content: attr(data-label);
-    display: block;
-    color: var(--text-muted);
-    margin-bottom: 6px;
-  }
-  .emos-scroll {
-    scroll-padding: 16px;
-  }
+
+/* Structured Inbox */
+.emos-inbox {
+  max-width: 780px;
+  margin: auto;
 }
-.emos-root .emos-collapse {
-  display: none;
+.emos-inbox h2,
+.emos-detail > h3 {
+  letter-spacing: -0.025em;
+  margin: 8px 0 14px;
 }
-@container (max-width:680px) {
-  .emos-root .emos-collapse {
-    display: inline-flex;
-  }
-  .emos-collapsed .emos-cell {
-    display: none;
-  }
-}
-.emos-handle {
-  cursor: grab;
+.emos-section {
+  margin-block: 22px 8px;
   color: var(--text-muted);
-  margin-right: 5px;
-  user-select: none;
+  font-size: var(--font-ui-medium);
 }
-.emos-task .emos-handle {
-  align-self: center;
+.emos-inbox .emos-card {
+  background: var(--emos-panel);
+  padding: 15px 18px;
+  margin-block: 12px;
+  border-radius: 13px;
+}
+.emos-inbox .emos-handle {
+  margin-inline-end: 8px;
+}
+.emos-log-kind {
+  float: right;
+  padding: 2px 8px;
+  background: var(--emos-accent);
+  border-radius: 6px;
+}
+.emos-text,
+.emos-form pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  padding-block: 13px;
+  tab-size: 2;
+}
+.emos-inbox .emos-text {
+  clear: both;
+  font-size: var(--font-ui-medium);
+}
+.emos-card > .emos-bar {
+  padding-top: 11px;
+  border-top: 1px solid var(--emos-line);
+}
+.emos-empty {
+  color: var(--text-muted);
+  padding: 20px;
+  background: var(--emos-panel);
+  border-radius: 12px;
+}
+.emos-warn {
+  padding: 12px;
+  background: var(--background-modifier-error);
+  margin-bottom: 10px;
+}
+
+/* Project sidebar and dialogs */
+.emos-detail > h3 {
+  border-inline-start: 3px solid var(--emos);
+  padding-inline-start: 10px;
+  overflow-wrap: anywhere;
+}
+.emos-detail > h4 {
+  margin: 22px 0 10px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
 }
 .emos-detail .emos-bar {
   margin: 12px 0;
@@ -259,27 +474,35 @@
   display: block;
   width: 100%;
   height: auto;
-  text-align: left;
+  text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
-  padding: 8px;
-  margin-bottom: 4px;
+  padding: 10px;
+  margin-bottom: 5px;
+  border-radius: 8px;
+  background: var(--emos-soft);
+  box-shadow: none;
 }
-
-.emos-section {
-  margin-block: 22px 8px;
-  color: var(--text-muted);
-  font-size: var(--font-ui-medium);
+.emos-detail button.emos-detail-task:hover {
+  background: var(--background-modifier-hover);
 }
-.emos-log-kind {
-  float: right;
+.emos-form {
+  display: grid;
+  gap: 12px;
 }
-.emos-inbox .emos-text {
-  tab-size: 2;
+.emos-form textarea {
+  min-height: 130px;
+  resize: vertical;
+  line-height: 1.5;
 }
-.emos-empty {
-  color: var(--text-muted);
-  padding: 10px 0;
+.emos-form :is(input, select, textarea) {
+  width: 100%;
+  border-radius: 8px;
+}
+.emos-form .emos-text {
+  background: var(--emos-soft);
+  border-radius: 10px;
+  padding: 12px;
 }
 
 .emos-column-settings .setting-item-info {
