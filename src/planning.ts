@@ -1,3 +1,4 @@
+import { writeTaskMetadata } from "./task-metadata";
 import { planningNote, readPlanningNote } from "./planning-note";
 import { parseYaml, stringifyYaml } from "obsidian";
 import {
@@ -206,7 +207,7 @@ export type WeekGroup = {
 export class Planning {
   constructor(public s: Store) {}
   raw = new Map<string, string>();
-  details = new Map<string, Details>();
+  private details = new Map<string, Details>();
   private notes = new Map<string, { area: Area; order: number }>();
   get areas() {
     return [...this.notes.values()]
@@ -266,16 +267,6 @@ export class Planning {
         done: t.done,
       });
     }
-    const details = { ...this.details.get(p.id) };
-    let changed = false;
-    for (const t of p.tasks) {
-      const d = details[t.id];
-      if (t.done && d?.follow) {
-        details[t.id] = { ...d, follow: "" };
-        changed = true;
-      }
-    }
-    if (changed) writes.push(this.write("tasks/" + p.id, { tasks: details }));
     if (events.length !== n) writes.push(this.write("events/" + w, { events }));
     return writes;
   }
@@ -388,13 +379,10 @@ export class Planning {
         !id || this.areas.some((a) => a.id === id && !a.archived),
         "Choose an active area",
       );
-      const tasks = { ...this.details.get(p.id) };
-      const detail = { ...tasks[t.id] };
+      const detail = { ...this.detail(p, t) };
       if (id !== (p.area || "")) detail.area = id || null;
       else delete detail.area;
-      if (Object.keys(detail).length) tasks[t.id] = detail;
-      else delete tasks[t.id];
-      writes.push(this.write("tasks/" + p.id, { tasks }));
+      writes.push({ path: p.path, before: p.raw, after: writeTaskMetadata(p, t, detail) });
     }
     if (item) {
       const skipped = { ...plan.skipped };
@@ -700,20 +688,63 @@ export class Planning {
     const d = this.detail(p, t);
     return this.waiting(t) && !!d.follow && d.follow <= today();
   }
+  async migrateTaskDetails() {
+    this.s.guard();
+    const prefix = this.s.c.planning + "/tasks/";
+    check(
+      ![...this.s.errors.keys()].some((path) => path.startsWith(prefix)),
+      "Resolve legacy task file errors first",
+    );
+    const projects = new Map(this.s.workItems.map((p) => [p.id, p]));
+    const targets = new Map<string, { p: Project; t: Task; detail: Detail }[]>();
+    const sources = [...this.details].map(([id, details]) => {
+      const path = this.path("tasks/" + id);
+      const p = projects.get(id);
+      for (const [taskId, detail] of Object.entries(details)) {
+        const t = p?.tasks.find((task) => task.id === taskId);
+        check(p && t, "No matching task for " + taskId + " in " + path);
+        const rows = targets.get(p.path) ?? [];
+        rows.push({ p, t, detail: { ...detail, ...t.detail } });
+        targets.set(p.path, rows);
+      }
+      return { path, raw: this.raw.get(path) };
+    });
+    if (!sources.length) return 0;
+    for (const { path, raw } of sources)
+      check(raw && await this.s.read(path) === raw, "File changed. Check " + path);
+    const writes: Write[] = [];
+    for (const [path, rows] of targets) {
+      rows.sort((a, b) => b.t.line - a.t.line);
+      const before = rows[0]!.p.raw;
+      let after = before;
+      for (const { p, t, detail } of rows)
+        after = writeTaskMetadata({ ...p, raw: after }, t, detail);
+      if (before !== after) writes.push({ path, before, after });
+    }
+    if (writes.length) await this.s.start({ operation: uid(), writes });
+
+    const backup = "EMOS/Backups/" + uid() + "/planning-task-details/";
+    for (const { path, raw } of sources) {
+      const file = this.s.file(path);
+      check(file && await this.s.read(path) === raw, "File changed. Check " + path);
+      const destination = backup + path.slice(prefix.length);
+      await this.s.ensure(destination);
+      await this.s.vault.rename(file, destination);
+      await this.s.refresh(path);
+    }
+    this.s.emit();
+    return sources.length;
+  }
   detail(p: Project, t: Task): Detail {
-    return this.details.get(p.id)?.[t.id] ?? {};
+    return t.detail ?? this.details.get(p.id)?.[t.id] ?? {};
   }
   async setDetail(p: Project, t: Task, d: Detail) {
     this.s.guard(p);
     check(t.id && p.tasks.includes(t));
     validateDetail(d);
-    const tasks = { ...this.details.get(p.id) };
-    if (d.area === null || Object.values(d).some(Boolean)) tasks[t.id] = d;
-    else delete tasks[t.id];
-    await this.s.start({
-      operation: uid(),
-      writes: [this.write("tasks/" + p.id, { tasks })],
-    });
+    const after = writeTaskMetadata(p, t, d);
+    if (after !== p.raw)
+      await this.s.start({ operation: uid(), writes: [{ path: p.path, before: p.raw, after }] });
   }
   effective(p: Project, t?: Task) {
     const override = t && this.detail(p, t).area;

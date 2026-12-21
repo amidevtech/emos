@@ -1,3 +1,5 @@
+import { readTaskMetadata } from "./task-metadata";
+import type { Detail } from "./planning";
 import type { LogTask } from "./rapid-log";
 export const groups = ["Do first", "Schedule", "Delegate", "Don't do"];
 export const lanes = [
@@ -120,6 +122,7 @@ export type Task = {
   lane: Lane;
   done: boolean;
   line: number;
+  detail?: Detail;
 };
 export type Project = {
   single?: boolean;
@@ -275,13 +278,16 @@ export function parse(
         (!m[4] || !tasks.some((t) => t.id === m[4])),
       "Check the status or ID at line " + (i + 1),
     );
+    const metadata = readTaskMetadata(lines, i + 1);
     tasks.push({
+      detail: metadata.detail,
       title: m[2]!,
       id: m[4] ?? "",
       lane,
       done: m[1] !== " ",
       line: i,
     });
+    i = metadata.end - 1;
   }
   return {
     id,

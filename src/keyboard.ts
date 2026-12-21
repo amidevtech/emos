@@ -77,7 +77,6 @@ export function shortcuts(app: App) {
       "Planning",
       ["W", "Add to / remove from week"],
       ["T / P", "Today / schedule"],
-      ["F", "Follow up in Delegated or Pending"],
       ["X", "Complete"],
     ],
     [
@@ -112,7 +111,6 @@ export function shortcuts(app: App) {
       ["← →", "Project and tasks in a row"],
       ["Shift + ← →", "Move task between columns"],
       ["X", "Complete / restore task"],
-      ["F", "Follow up in Delegated or Pending"],
       ["Enter", "Project details / edit task"],
       ["M", "Show in matrix"],
     ],

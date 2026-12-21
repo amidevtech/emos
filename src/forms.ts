@@ -179,14 +179,15 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
     m,
     s,
     t ? (t.id ? "Save" : "Assign ID and save") : "Add to TODO",
-    async () => {
-      if (t && override && override.value !== selectedArea)
-        await s.plan.setDetail(p, t, {
-          ...s.plan.detail(p, t),
-          area: override.value === ":unassigned" ? null : override.value,
-        });
-      await s.task(p, input.value, t, columns[stage?.selectedIndex ?? 0]!.id);
-    },
+    () => s.task(
+      p,
+      input.value,
+      t,
+      columns[stage?.selectedIndex ?? 0]!.id,
+      override && override.value !== selectedArea
+        ? override.value === ":unassigned" ? null : override.value
+        : undefined,
+    ),
   );
   input.onkeydown = (e) => {
     if (e.key === "Enter" && !e.isComposing && !e.defaultPrevented) {

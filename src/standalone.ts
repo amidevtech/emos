@@ -1,3 +1,5 @@
+import { readTaskMetadata, taskMetadataLines } from "./task-metadata";
+import type { Detail } from "./planning";
 import { check, taskLine, lanes, isMiddleLane, type Project } from "./model";
 
 export const emptyTasks = "# Tasks\n\n## Active\n\n## Completed\n";
@@ -27,12 +29,13 @@ function blockLines(raw: string) {
     return meta.rank === undefined ? header({ ...meta, rank: index }) : line;
   });
 }
-export function taskBlock(meta: Metadata, row: string, note: string) {
+export function taskBlock(meta: Metadata, row: string, note: string, detail?: Detail) {
   return [
     header(meta),
     meta.completed
       ? row.replace(" #emos/", " ✅ " + meta.completed + " #emos/")
       : row,
+    ...taskMetadataLines(detail),
     ...(note ? note.split(/\r?\n/).map((line) => "  " + line) : []),
   ].join("\n");
 }
@@ -71,10 +74,12 @@ export function readSingles(path: string, raw: string): Project[] {
     const n = lanes.indexOf(m[3]!);
     const lane = n < 0 ? m[3]! : n;
     check(lane === 0 || isMiddleLane(lane), "Invalid task status");
-    let last = line + 1;
+    const metadata = readTaskMetadata(lines, line + 1);
+    let last = metadata.end;
     while (lines[last]?.startsWith("  ")) last++;
     const task = {
       id: m[4]!,
+      detail: metadata.detail,
       title: m[2]!.replace(/ ✅ \d{4}-\d{2}-\d{2}$/, ""),
       done: m[1] !== " ",
       line,
@@ -96,7 +101,7 @@ export function readSingles(path: string, raw: string): Project[] {
       last,
       tasks: [task],
       note: lines
-        .slice(line + 1, last)
+        .slice(metadata.end, last)
         .map((l) => l.slice(2))
         .join("\n"),
     });
@@ -124,5 +129,6 @@ export function renderSingle(p: Project, completed = p.completed) {
     },
     taskLine(t.title, t.id, t.lane, t.done),
     p.note,
+    t.detail,
   );
 }

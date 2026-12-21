@@ -72,15 +72,15 @@ Each project has its own row. Its tasks move horizontally while the project keep
 | Default status | When to use it | What EMOS records or shows |
 | --- | --- | --- |
 | **TODO** | An action is ready to pick up. | New open tasks start here. You can already add one to a week or give it a planned day. |
-| **Delegated** | Someone else is taking the next action. | Record the person or note link, what you are waiting for, the waiting start and the next follow-up date. Log a contact and clear or reschedule the reminder. |
-| **Calendar** | Work has a reserved time, such as a coaching session. | Record the booking day, optional start and end times, and an event link. The **Outlook** control saves a local reservation. Creating or updating the external event is a separate step. |
+| **Delegated** | Someone else is taking the next action. | The **Waiting** filter includes this role. |
+| **Calendar** | Work has a reserved time, such as a coaching session. | Use the **Calendar** status for work with a reserved time. |
 | **Doing** | You are working on the task. | The task stays open and can appear in the weekly or daily plan. |
-| **Pending** | Progress depends on a reply, decision or dependency. | The same follow-up controls as Delegated let you track the person, reason and next contact. |
+| **Pending** | Progress depends on a reply, decision or dependency. | The **Waiting** filter includes this role. |
 | **Done** | The action is complete. | EMOS checks the Markdown checkbox. Reopening the task restores its previous available column. |
 
-Quadrant, status and planned date answer different questions. For example, a **Q1** project can have a **Delegated** task with a follow-up on Friday. Moving the task to **Doing** changes its execution status while preserving the project's priority.
+Quadrant, status and planned date answer different questions. For example, a **Q1** project can have a **Delegated** task with a planned work day on Friday. Moving the task to **Doing** changes its execution status while preserving the project's priority.
 
-In **Settings → EMOS → Kanban columns**, add, rename, reorder or remove middle columns. Assign a role to keep Calendar or follow-up controls under a custom label. **TODO** and **Done** are fixed. Open tasks from a removed column appear in TODO, and completed tasks remain in Done. Settings also include compact Kanban and quadrant colors.
+In **Settings → EMOS → Kanban columns**, add, rename, reorder or remove middle columns. Assign the **Delegated** or **Pending** role to include a custom column in the **Waiting** filter. **TODO** and **Done** are fixed. Open tasks from a removed column appear in TODO, and completed tasks remain in Done. Settings also include compact Kanban and quadrant colors.
 
 **Project lifecycle.** A project starts active. After its last open task is completed, choose **Close project** or **Later**. Closing moves its Markdown file into the projects folder's `Completed/` subfolder and removes it from the active boards. **Closed → Reopen** moves it back with its task checkboxes intact. A completed standalone task leaves Matrix and stays in Kanban until you use **Archive completed standalone tasks**.
 
@@ -102,7 +102,7 @@ In **Settings → EMOS → Areas**, select **Engineering Manager Starter** to pr
 | Planning view | How to use it |
 | --- | --- |
 | **Week** | Choose a week. Each Area shows **Available tasks** and **Planned this week** in Matrix priority order. Drag between lanes or use **Add to week**. Drop across Areas to reassign responsibility. Use **Set day** when a commitment needs a date. |
-| **Today** | See scheduled tasks, today's calendar reservations and due follow-ups. The **Overdue** section surfaces past planned days and reservations. Open the task to act on it or mark it complete. |
+| **Today** | See tasks scheduled for today. The **Overdue** section surfaces past planned days. Open the task to act on it or mark it complete. |
 | **Review** | Review completed and unfinished commitments by Area. Move unfinished items to next week or remove them from this week. Resolve missing references, then **Close week** to keep a snapshot. **Preview export** shows the completed items before appending them to the weekly Markdown note. |
 
 ## Keyboard
@@ -115,7 +115,7 @@ Press **?** on a board for the full shortcut reference. Shortcuts act on the foc
 | Structured Inbox | **1–4** chooses a quadrant, **T** opens the Matrix form, **W** sends to a weekly note, **A** adds to a project, **E** edits and **S** skips. |
 | Matrix | **Shift+↑ / ↓** moves one place. **Shift+Home / End** moves to the top or bottom. **1–4** moves to another quadrant. |
 | Kanban and project cards | **Shift+← / →** moves a task one column. **X** toggles completion. **N** shows project notes, **O** opens the file and **M** locates the project in Matrix from Kanban. |
-| Planning controls | **W** adds or removes a weekly commitment, **T** toggles today, **P** opens the date control, and **F** sets a follow-up for Delegated or Pending work. |
+| Planning controls | **W** adds or removes a weekly commitment, **T** toggles today, and **P** opens the date control. |
 | Native editor and forms | Assign a hotkey to **EMOS: Focus navigation** to reach the Inbox toolbar. **Esc** there returns to writing. **Cmd+Enter** on macOS or **Ctrl+Enter** elsewhere confirms a task or transfer form. |
 
 ## Vault files, settings and recovery
@@ -128,7 +128,7 @@ Press **?** on a board for the full shortcut reference. Shortcuts act on the foc
 | `EMOS/Areas/` | Area notes. You can create one manually with the text property `emos_type: area`. |
 | `EMOS/Weeks/YYYY-Www.md` | Weekly notes for routed Inbox entries and exported reviews. |
 | `EMOS/Planning/weeks/YYYY-Www.md` | Weekly commitments with planned dates, Areas, task links, schedule changes and the review when the week is closed. Open it from Planning with **Open week plan note**. |
-| `EMOS/Planning/tasks/<project-id>.md` | Task details for a project or standalone item, including waiting reasons, owners, follow-up dates, contact history and calendar reservations. |
+| Project notes and `@Tasks.md` | Task details are stored as nested Markdown bullets under the task. The **Move legacy task details into task notes** command migrates older files and archives the originals under `EMOS/Backups`. |
 | `EMOS/Planning/events/YYYY-Www.md` | Chronological record of completions and reopenings, with the Area and priority at the time of each change. |
 | `EMOS/Backups/` | Snapshots for operations such as bulk reordering, Area assignment and legacy migration. |
 | `.obsidian/plugins/emos/data.json` | Local settings, Inbox index and the recovery plan for an interrupted operation. |

@@ -1,3 +1,4 @@
+import { taskMetadataLines, writeTaskMetadata } from "./task-metadata";
 import {
   indexInbox,
   scanInbox,
@@ -615,7 +616,24 @@ export class Store extends Repository {
     await this.organize();
     this.emit();
   }
-  async task(p: Project, title: string, t?: Task, lane: Lane = 0) {
+  async task(
+    p: Project,
+    title: string,
+    t?: Task,
+    lane: Lane = 0,
+    areaOverride?: string | null,
+  ) {
+    const nextTask = t && { ...t, lane, done: lane === done.id };
+    const detail = t && { ...this.plan.detail(p, t) };
+    const clearFollow = !!(
+      t && nextTask && detail?.follow &&
+      (nextTask.done || (this.plan.waiting(t) && !this.plan.waiting(nextTask)))
+    );
+    if (detail && clearFollow) delete detail.follow;
+    if (detail && areaOverride !== undefined) {
+      if (areaOverride === "") delete detail.area;
+      else detail.area = areaOverride;
+    }
     if (p.single) {
       this.guard(p);
       check(t && p.path === this.tasksPath && p.tasks.includes(t));
@@ -625,7 +643,7 @@ export class Store extends Repository {
         closed: finished,
         completed: finished ? p.completed || today() : undefined,
         tasks: [
-          { ...t, title, lane: finished ? t.lane : lane, done: finished },
+          { ...t, detail, title, lane: finished ? t.lane : lane, done: finished },
         ],
       };
       const after = insertBlock(stripBlock(p), renderSingle(next), finished);
@@ -645,10 +663,12 @@ export class Store extends Repository {
       lane === done.id ? t?.lane : lane,
       lane === done.id,
     );
-    const after = linesOf(p.raw, (l) => {
+    let after = linesOf(p.raw, (l) => {
       if (t) l[t.line] = row;
       else l.splice(p.last, 0, row);
     });
+    if (t && detail && (areaOverride !== undefined || clearFollow))
+      after = writeTaskMetadata({ ...p, raw: after }, t, detail);
     if (t && t.done !== (lane === done.id)) {
       this.guard(p);
       const next = this.decode(p.path, after);
@@ -764,7 +784,7 @@ export class Store extends Repository {
       );
       const last = this.decode(path, after).last;
       after = linesOf(after, (l) =>
-        l.splice(last, 0, taskLine(title, t.id, t.lane, t.done)),
+        l.splice(last, 0, taskLine(title, t.id, t.lane, t.done), ...taskMetadataLines(t.detail)),
       );
       if (p.area) after = fields(after, this.plan.projectAreaFields(p.area));
       await this.start({

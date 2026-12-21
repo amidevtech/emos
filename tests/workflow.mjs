@@ -44,6 +44,12 @@ function setup() {
       files.set(p, v);
     },
     process: (f, fn) => files.set(f.path, fn(files.get(f.path))),
+    rename: (file, to) => {
+      assert(!files.has(to));
+      files.set(to, files.get(file.path));
+      files.delete(file.path);
+      file.path = to;
+    },
   };
   const s = new Store(
     {
@@ -1013,8 +1019,9 @@ const a=Array.from({length:50},(_,i)=>M.area("Role "+i))
 await s.plan.saveAreas(a)
 await assert.rejects(s.plan.saveAreas([...a,M.area(" role 1 ")]))
 await s.plan.assign([p],a[1].id)
-const next=s.active[0]
+let next=s.active[0]
 await s.plan.setDetail(next,next.tasks[0],{area:a[2].id})
+next=s.active[0]
 assert.equal(s.plan.effective(next,next.tasks[0]),a[2].id)
 assert.equal(s.plan.effective(next,next.tasks[1]),a[1].id)
 })
@@ -1060,11 +1067,20 @@ test("delegation follows column identity and completion silences reminders",asyn
 const {s}=setup(),p=await add(s)
 await s.task(p,"A",p.tasks[0],1)
 s.data.config={...defaults,columns:defaults.columns.map(x=>({...x,name:"Stage "+x.id}))}
-const next=s.active[0],t=next.tasks[0]
-await s.plan.setDetail(next,t,{owner:"[[Ola]]",follow:M.today()})
-assert.ok(s.plan.due(next,t))
-await s.task(next,"A",t,5)
-assert.equal(s.plan.detail(next,t).follow,"")
+let next=s.active[0];
+await s.plan.setDetail(next,next.tasks[0],{owner:"[[Ola]]",follow:M.today(),contacts:[M.today()]})
+next=s.active[0]
+assert.ok(s.plan.due(next,next.tasks[0]))
+await s.task(next,"A",next.tasks[0],3)
+next=s.active[0]
+assert.deepEqual(s.plan.detail(next,next.tasks[0]),{owner:"[[Ola]]",contacts:[M.today()]})
+await s.task(next,"A",next.tasks[0],1)
+next=s.active[0]
+await s.plan.setDetail(next,next.tasks[0],{owner:"[[Ola]]",follow:M.today(),contacts:[M.today()]})
+next=s.active[0]
+await s.task(next,"A",next.tasks[0],5)
+next=s.active[0]
+assert.deepEqual(s.plan.detail(next,next.tasks[0]),{owner:"[[Ola]]",contacts:[M.today()]})
 })
 test("calendar is local and validates dates, times and URLs",async()=>{
 const {s}=setup(),p=await add(s)
@@ -1072,7 +1088,7 @@ await s.task(p,"A",p.tasks[0],2)
 const next=s.active[0],t=next.tasks[0],d={booking:M.today(),start:"11:00",end:"12:00"}
 for(const v of [{end:"09:00"},{url:"javascript:alert(1)"},{booking:"2027-02-29"}])await assert.rejects(s.plan.setDetail(next,t,{...d,...v}))
 await s.plan.setDetail(next,t,d)
-assert.equal(s.plan.booking(next,t),M.today())
+assert.equal(s.plan.booking(s.active[0],s.active[0].tasks[0]),M.today())
 })
 test("closed review preserves completion after reopen",async()=>{
 const {s}=setup(),p=await add(s),t=p.tasks[0],day=M.monday(M.today()),w=week(day)
@@ -1268,8 +1284,9 @@ test("weekly Areas show Matrix order, overrides, empty roles and completed commi
   const later = await add(s, "Later priority", 1, ["Later task"]);
   const urgent = await add(s, "Urgent priority", 0, ["Urgent task", "Leadership task"]);
   await s.plan.assign([later, urgent], delivery.id);
-  const p = s.workItems.find(x => x.id === urgent.id);
+  let p = s.workItems.find(x => x.id === urgent.id);
   await s.plan.setDetail(p, p.tasks[1], {area: leadership.id});
+  p = s.workItems.find(x => x.id === urgent.id);
   const w = week(M.today());
   let groups = s.plan.weekGroups(w);
   assert.deepEqual(groups.slice(0, 3).map(g => g.id), [leadership.id, delivery.id, empty.id]);
@@ -1292,17 +1309,24 @@ test("moving between planning lanes saves area and week together", async () => {
   await s.plan.saveAreas([a, b]);
   const original = await add(s, "Release", 0, ["Check logs", "Publish"]);
   await s.plan.assign([original], a.id);
-  const p = s.workItems.find(x => x.id === original.id), [task, sibling] = p.tasks;
+  let p = s.workItems.find(x => x.id === original.id);
+  let [task, sibling] = p.tasks;
   const day = M.today(), w = week(day);
   await s.plan.choose(p, task, w, {day}, b.id);
+  p = s.active[0];
+  [task, sibling] = p.tasks;
   assert.equal(s.plan.effective(p, task), b.id);
   assert.equal(s.plan.effective(p, sibling), a.id);
   assert.equal(s.plan.get(w).items[0].areaAtSelection, b.id);
   assert.equal(s.plan.get(w).items[0].day, day);
   await s.plan.choose(p, task, w, null, "");
+  p = s.active[0];
+  [task] = p.tasks;
   assert.equal(s.plan.find(task.id).length, 0);
   assert.equal(s.plan.effective(p, task), "");
   await s.plan.choose(p, task, w, null, a.id);
+  p = s.active[0];
+  [task] = p.tasks;
   assert.equal(s.plan.detail(p, task).area, undefined);
 });
 
@@ -1354,10 +1378,12 @@ test("planning notes preserve user prose and survive reindexing", async () => {
   assert.ok(content.includes("#^emos-" + t.id));
   assert.ok(content.endsWith("Ask about coverage.\n"));
   await s.plan.setDetail(p, t, {owner: "Alex", reason: "Coverage", follow: day, contacts: [day]});
-  const details = files.get(s.plan.path("tasks/" + p.id));
+  const details = files.get(p.path);
+  assert.ok(!files.has(s.plan.path("tasks/" + p.id)));
   assert.match(details, /- Owner: Alex/);
   assert.ok(details.includes("- Contacts: " + day));
-  await s.task(p, t.title, t, 5);
+  const updated = s.active[0];
+  await s.task(updated, t.title, updated.tasks[0], 5);
   assert.match(files.get(s.plan.path("events/" + w)), / · Completed · /);
   await s.plan.save({...s.plan.get(w), closed: M.stamp(), report: {results: s.plan.results(day, day)}});
   assert.match(files.get(path), /## Weekly review/);
@@ -1365,7 +1391,8 @@ test("planning notes preserve user prose and survive reindexing", async () => {
   for (const path of files.keys()) if (s.plan.matches(path)) await s.refresh(path);
   assert.equal(s.plan.get(w).report.results[0].task, t.id);
   assert.equal(s.plan.get(w).items[0].day, day);
-  assert.equal(s.plan.detail(p, t).owner, "Alex");
+  const restored = s.active[0];
+  assert.equal(s.plan.detail(restored, restored.tasks[0]).owner, "Alex");
   assert.equal(s.plan.results(day, day)[0].task, t.id);
 });
 
@@ -1412,8 +1439,9 @@ test("a fresh store rebuilds the planning context from Markdown alone", async ()
   const [waiting, finished] = project.tasks;
   const day = M.today(), w = week(day);
   await s.plan.setDetail(project, waiting, {owner: "[[Alex]]", reason: "Coverage", follow: day, contacts: [day]});
-  await s.plan.choose(project, waiting, w, {day});
-  await s.task(project, finished.title, finished, 5);
+  project = s.active[0];
+  await s.plan.choose(project, project.tasks[0], w, {day});
+  await s.task(project, finished.title, project.tasks[1], 5);
   const {s: cold, files: vaultNotes} = setup();
   for (const [path, content] of files)
     if (path.endsWith(".md")) vaultNotes.set(path, content);
@@ -1459,4 +1487,38 @@ test("Area abbreviations accept two letters or an empty code", async () => {
   }
   await s.plan.saveAreas([{...a, code: ""}]);
   assert.equal(s.plan.areas[0].code, "");
+});
+
+test("legacy task details migrate into project and standalone notes with backups", async () => {
+  const {s, files} = setup();
+  const project = await add(s, "Project", 0, ["First", "Second"]);
+  await s.capture("Standalone");
+  await s.route(s.items[0], "single", "Standalone", 0, []);
+  const single = s.workItems.find((p) => p.single);
+  const day = M.today();
+  const detail = {reason: "Coverage", follow: day, contacts: [day]};
+  const sources = new Map();
+  for (const p of [project, single]) {
+    const key = "tasks/" + p.id;
+    const write = s.plan.write(key, {
+      tasks: Object.fromEntries(p.tasks.map((t) => [t.id, detail])),
+    });
+    await s.write(write);
+    sources.set(write.path, write.after);
+  }
+  assert.equal(await s.plan.migrateTaskDetails(), 2);
+  assert.equal(await s.plan.migrateTaskDetails(), 0);
+  for (const [path, original] of sources) {
+    assert.ok(!files.has(path));
+    const backup = [...files.keys()].find((key) =>
+      key.startsWith("EMOS/Backups/") && key.endsWith("/" + path.split("/").at(-1)));
+    assert.equal(files.get(backup), original);
+  }
+  for (const p of s.workItems)
+    for (const t of p.tasks) assert.deepEqual(t.detail, detail);
+  await s.convertTask(s.workItems.find((p) => p.single));
+  const converted = s.workItems.find((p) => p.id === single.id);
+  assert.deepEqual(converted.tasks[0].detail, detail);
+  await s.convertTask(converted);
+  assert.deepEqual(s.workItems.find((p) => p.id === single.id).tasks[0].detail, detail);
 });

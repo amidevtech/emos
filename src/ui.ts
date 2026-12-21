@@ -1,4 +1,3 @@
-import { planControls } from "./planning-controls";
 import {
   focusControl,
   keys,
@@ -267,8 +266,8 @@ export class Board extends ItemView {
         person.ariaLabel = "Person";
         person.createEl("option", { text: "Everyone", value: "" });
         for (const name of new Set(
-          [...s.plan.details.values()]
-            .flatMap((x) => Object.values(x).map((d) => d.owner))
+          s.kanbanItems
+            .flatMap((p) => p.tasks.map((t) => s.plan.detail(p, t).owner))
             .filter(Boolean),
         ))
           person.createEl("option", { text: name!, value: name! });
@@ -625,9 +624,7 @@ export class Board extends ItemView {
             ? choices.has(t.id)
             : this.scopeFilter === 3
               ? s.plan.waiting(t)
-              : s.plan.booking(p, t) === today() ||
-                s.plan.due(p, t) ||
-                choices.get(t.id)?.day === today())));
+              : choices.get(t.id)?.day === today())));
     const table = area.createDiv(
       s.c.compact ? "emos-table emos-compact" : "emos-table",
     );
@@ -753,10 +750,6 @@ export class Board extends ItemView {
             () => taskDialog(s, p, t),
             "emos-title",
           );
-          if (!t.done)
-            planControls(card, s, p, t, week(today()), {
-              showWeekActions: false,
-            });
         }
       });
     }

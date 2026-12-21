@@ -13,17 +13,11 @@ export function todayView(el: HTMLElement, s: Store, filter: string) {
     const plan = s.plan.find(x.t.id)[0];
     return plan?.items.find((i) => i.taskId === x.t.id)?.day || "";
   };
-  const due = tasks.filter(
-    (x) =>
-      scheduled(x) === day ||
-      s.plan.booking(x.p, x.t) === day ||
-      s.plan.due(x.p, x.t),
-  );
-  const overdue = tasks.filter(
-    (x) =>
-      !due.includes(x) &&
-      [scheduled(x), s.plan.booking(x.p, x.t)].some((d) => d && d < day),
-  );
+  const due = tasks.filter((x) => scheduled(x) === day);
+  const overdue = tasks.filter((x) => {
+    const dayOfWork = scheduled(x);
+    return dayOfWork && dayOfWork < day;
+  });
   el.createEl("h3", { text: "Today" });
   taskList(el, s, due, w, "No tasks scheduled for today.");
   el.createEl("h3", { text: "Overdue" });
