@@ -1,7 +1,7 @@
 {
 	"name": "emos",
-	"version": "0.5.0",
-	"description": "Rapid logging, Eisenhower matrix and project Kanban",
+	"version": "1.0.0",
+	"description": "Capture meeting notes, prioritize tasks and projects in an Eisenhower matrix, and plan your week across engineering management roles. Track delegated work and follow-ups on a Kanban board.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {

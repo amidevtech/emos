@@ -1085,7 +1085,7 @@ await assert.rejects(s.plan.save(s.plan.get(w)))
 })
 test("planning restart on a vault copy, confirming offline completion and rebuilding without local data", async()=>{
 const {s,files}=setup(),p=await add(s),t=p.tasks[0],w=week(M.today())
-await s.plan.saveAreas(M.template())
+await s.plan.saveAreas(M.managerStarter())
 await s.plan.choose(p,t,w,{day:M.today()})
 const copy=new Map(files)
 const file=Object.assign(new M.TFile(),{path:p.path,extension:"md",name:"project.md"})
@@ -1094,7 +1094,9 @@ s.vault.getFiles=()=>Array.from(files.keys(),path=>({path}))
 s.organize=async()=>{}
 await s.rebuild()
 assert.deepEqual(files,copy)
-assert.equal(s.plan.areas.length,8)
+assert.deepEqual(s.plan.areas.map(a=>a.name), ["Delivery", "People", "Org Change", "Self Development"])
+assert.deepEqual(s.plan.areas.map(a=>a.code), ["DL", "PE", "OC", "SD"])
+assert.deepEqual(M.managerStarter(s.plan.areas), [])
 assert.equal(s.plan.get(w).items[0].taskId,t.id)
 files.set(p.path,p.raw.replace("- [ ]","- [x]"))
 await s.rebuild()
@@ -1123,28 +1125,28 @@ assert.throws(()=>M.weekStart("2027-W53"))
 })
 test("weekly portfolio preserves Matrix order, counts unplanned tasks and freezes review",async()=>{
 const {s,files}=setup()
-const areas=M.template(),day=M.today(),start=M.monday(day),w=week(day)
+const areas=M.managerStarter(),day=M.today(),start=M.monday(day),w=week(day)
 await s.plan.saveAreas(areas)
-for(let i=0;i<5;i++)await add(s,"FCM "+i,0)
+for(let i=0;i<5;i++)await add(s,"Delivery "+i,0)
 const sec=await add(s,"Security",1)
 await s.plan.assign(s.active.filter(p=>p.q===0),areas[0].id)
-await s.plan.assign([sec],areas[4].id)
+await s.plan.assign([sec],areas[2].id)
 const before=s.active.map(p=>[p.id,p.rank,p.q])
 const project=s.active.find(p=>p.id===sec.id),t=project.tasks[0]
 await s.plan.choose(project,t,w,{day})
 const plan=s.plan.get(w)
-await s.plan.save({...plan,baseline:plan.items,skipped:{[areas[7].id]:"Conference"}})
+await s.plan.save({...plan,baseline:plan.items,skipped:{[areas[3].id]:"Conference"}})
 files.set(project.path,project.raw.replace("- [ ]","- [x]"))
 await s.refreshBatch([project.path])
 const first=s.active[0]
 await s.task(first,first.tasks[0].title,first.tasks[0],5)
 const report=M.report(s.plan,start)
 assert.equal(report.results.length,2)
-assert.equal(report.results.find(x=>x.area===areas[4].id).title,t.title)
+assert.equal(report.results.find(x=>x.area===areas[2].id).title,t.title)
 await s.plan.save({...s.plan.get(w),closed:M.stamp(),report})
 assert.deepEqual(s.active.map(p=>[p.id,p.rank,p.q]),before)
 await s.plan.saveAreas(areas.map(a=>({...a,name:"New "+a.name})))
-assert.equal(s.plan.get(w).report.results.find(x=>x.area===areas[4].id).label,"Security Leader")
+assert.equal(s.plan.get(w).report.results.find(x=>x.area===areas[2].id).label,"Org Change")
 })
 test("area folder copies preserve order and removed areas stay removed", async () => {
   const { s, files } = setup();
@@ -1166,7 +1168,7 @@ files.set(path,"---\nemos_type: area\nowner: Ola\n---\n"+body)
 await s.refresh(path)
 const a=s.plan.areas[0]
 assert.equal(a.name,"Security")
-await s.plan.saveAreas([{...a,code:"SEC"}])
+await s.plan.saveAreas([{...a,code:"SE"}])
 assert.ok(files.get(path).endsWith(body))
 assert.match(files.get(path),/owner: .*Ola/)
 const p=await add(s)
@@ -1174,10 +1176,10 @@ await s.plan.assign([p],a.id)
 assert.match(files.get(p.path),/\[\[EMOS\/Areas\/Security\]\]/)
 })
 test("project assignment synchronizes area notes and recovers interrupted writes",async()=>{
-const {s,files}=setup(),a=M.area("FCM"),b=M.area("Security")
+const {s,files}=setup(),a=M.area("Delivery"),b=M.area("Security")
 await s.plan.saveAreas([a,b])
 const p=await add(s,"Portal")
-const areaA="EMOS/Areas/FCM.md",areaB="EMOS/Areas/Security.md"
+const areaA="EMOS/Areas/Delivery.md",areaB="EMOS/Areas/Security.md"
 const original=files.get(areaA)+"\n## Notes\nKeep this text\n"
 files.set(areaA,original);await s.refresh(areaA)
 await s.plan.assign([p],a.id)
@@ -1195,11 +1197,11 @@ await s.plan.assign([s.active[0]],"")
 assert.doesNotMatch(files.get(areaB),/\[\[EMOS\/Projects\/Portal\|Portal\]\]/)
 })
 test("creating a project from inbox adds it to its area",async()=>{
-const {s,files}=setup(),a=M.area("FCM");await s.plan.saveAreas([a])
+const {s,files}=setup(),a=M.area("Delivery");await s.plan.saveAreas([a])
 await s.capture("New project")
 const e=s.items[0]
 await s.route(e,"project","New project",0,["Task"],undefined,a.id)
-assert.match(files.get("EMOS/Areas/FCM.md"),/\[\[EMOS\/Projects\/New project\|New project\]\]/)
+assert.match(files.get("EMOS/Areas/Delivery.md"),/\[\[EMOS\/Projects\/New project\|New project\]\]/)
 assert.equal(s.items.length,0)
 })
 
@@ -1445,4 +1447,16 @@ test("rebuilding and saving Planning ignores old JSON files", async () => {
   await s.plan.save(s.plan.get(w));
   assert.match(files.get(s.plan.path("weeks/" + w)), /## Planned tasks/);
   for (const path of old) assert.equal(files.get(path), "unused");
+});
+
+test("Area abbreviations accept two letters or an empty code", async () => {
+  const {s} = setup();
+  const a = M.area("Team", "ŻŁ");
+  await s.plan.saveAreas([a]);
+  for (const code of ["A", "ABC", "A2"]) {
+    await assert.rejects(s.plan.saveAreas([{...a, code}]), /two letters/);
+    assert.equal(s.plan.areas[0].code, "ŻŁ");
+  }
+  await s.plan.saveAreas([{...a, code: ""}]);
+  assert.equal(s.plan.areas[0].code, "");
 });

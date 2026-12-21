@@ -35,20 +35,16 @@ Planning jest jedyną dodatkową zakładką. Ustawienia zawierają definicje Are
 
 ### Pierwsza konfiguracja
 
-W Settings → EMOS → Areas użytkownik może zacząć z pustą listą albo wczytać proponowany zestaw do edycji. Zastosowanie zestawu wymaga podglądu. Kolejne uruchomienia zachowują własne nazwy, kolejność i archiwum. Nazwy ról z Dev występują wyłącznie w opcjonalnym szablonie.
+W Settings → EMOS → Areas użytkownik może zacząć z pustą listą albo wczytać proponowany zestaw do edycji. Zastosowanie zestawu wymaga podglądu. Kolejne uruchomienia zachowują własne nazwy, kolejność i archiwum.
 
-| Grupa | Area | Skrót | Przykładowy cel Big Rocks | Okres |
-| --- | --- | --- | ---: | --- |
-| Delivery | FCM | FCM | 2 | tydzień |
-| Delivery | OMTC Migracja do FCM | OMTC | 1 | tydzień |
-| Delivery | PT-Link | PTL | 1 | 2 tygodnie |
-| Delivery | CRA | CRA | 1 | tydzień |
-| Leadership | Security Leader | SEC | 1 | tydzień |
-| Leadership | RTE | RTE | 1 | 2 tygodnie |
-| Leadership | People Leadership | PPL | 2 | tydzień |
-| Growth | Personal Development | DEV | 1 | 2 tygodnie |
+**Engineering Manager Starter** proponuje cztery obszary.
 
-CRA to samodzielny duży projekt z własnym obszarem odpowiedzialności, celem i historią. People Leadership obejmuje prowadzenie zespołu i rozwój ludzi. Personal Development dotyczy rozwoju własnego. Grupy jedynie porządkują listę. Mogą mieć własne nazwy, można je też pominąć.
+| Area | Skrót | Odpowiedzialność |
+| --- | --- | --- |
+| Delivery | DL | Produkt i rezultaty dostarczane użytkownikom |
+| People | PE | Ludzie, coaching i rozwój zespołu |
+| Org Change | OC | Procesy i współpraca między zespołami |
+| Self Development | SD | Własny rozwój, refleksja i regeneracja |
 
 ### Zarządzanie rolami
 
@@ -56,7 +52,7 @@ CRA to samodzielny duży projekt z własnym obszarem odpowiedzialności, celem i
 - **Edycja** — stały identyfikator Area powstaje raz. Zmiana nazwy lub grupy aktualizuje bieżące widoki jednym zapisem. Użytkownik może zmieniać kolejność przyciskami i klawiaturą.
 - **Cel** — liczba kluczowych zobowiązań na tydzień, dwa tygodnie lub miesiąc kalendarzowy. Zero oznacza brak minimum. Dla dwóch tygodni zapisać datę poniedziałku rozpoczynającego pierwszy cykl. Przy zmianie celu domyślnie zaproponować następny okres.
 - **Pauza** — do wskazanej daty zawiesza oczekiwanie postępu. Po jej upływie obszar wraca do przeglądu. Projekty nadal są dostępne w Matrix i Kanbanie.
-- **Archiwizacja** — np. po zakończeniu migracji OMTC. Pokazać liczbę aktywnych projektów i zaplanowanych działań. Można je przepisać po podglądzie lub zachować historyczne przypisanie. Nadal pokazujemy otwarte zobowiązania, kontakty i Q1. Archiwalna rola znika z domyślnego wyboru przy nowych projektach. Przywrócenie używa tego samego ID.
+- **Archiwizacja** — np. po zakończeniu migracji Platform. Pokazać liczbę aktywnych projektów i zaplanowanych działań. Można je przepisać po podglądzie lub zachować historyczne przypisanie. Nadal pokazujemy otwarte zobowiązania, kontakty i Q1. Archiwalna rola znika z domyślnego wyboru przy nowych projektach. Przywrócenie używa tego samego ID.
 - **Usunięcie** — dostępne tylko dla nieużywanego obszaru bez powiązań i historii. W pozostałych przypadkach proponować archiwizację.
 - **Większa liczba ról** — wyszukiwanie, zwijane grupy i filtr „Do decyzji”. Zawsze dostępny pełny wykaz. Widok tygodnia pokazuje także aktywne role bez projektów.
 
@@ -64,7 +60,7 @@ CRA to samodzielny duży projekt z własnym obszarem odpowiedzialności, celem i
 
 Każdy projekt ma najwyżej jedno główne Area. Zadania dziedziczą je automatycznie. Opcjonalny wyjątek w szczegółach zadania pozwala wskazać inną rolę i przywrócić dziedziczenie. Obowiązuje kolejność: wyjątek zadania → Area projektu → Bez przypisania.
 
-Przykład — projekt „Pen Testy FCM” należy do FCM. Zadanie „Ustalić standard reagowania na podatności dla wszystkich zespołów” przypisuję do Security Leader. Wynik liczy się raz, dla SEC. Projekt zachowuje jeden wiersz i pozycję w Matrix.
+Przykład — projekt „Pen Testy Checkout” należy do Checkout. Zadanie „Ustalić standard reagowania na podatności dla wszystkich zespołów” przypisuję do Security Lead. Wynik liczy się raz, dla SE. Projekt zachowuje jeden wiersz i pozycję w Matrix.
 
 Przy tworzeniu projektu pole Area jest opcjonalne. Starsze projekty trafiają do „Bez przypisania”. Dodać filtr i możliwość przypisania wybranych projektów po podglądzie. Nie zmieniać plików przy samym uruchomieniu. Przy zerze Areas Week i Today działają na jednej liście zadań, a panel równowagi jest ukryty.
 
@@ -74,7 +70,7 @@ Jedna globalna macierz ustala porządek Q1 → Q2 → Q3 → Q4, wewnątrz ćwia
 
 | Wymiar | Przykład | Co zmienia użytkownik |
 | --- | --- | --- |
-| Odpowiedzialność | SEC | Przypisanie projektu lub konkretnego zadania |
+| Odpowiedzialność | SE | Przypisanie projektu lub konkretnego zadania |
 | Priorytet | Q2, pozycja 8 | Miejsce projektu w Matrix |
 | Zobowiązanie | W51, Big Rock, środa | Wybór tygodnia i dnia |
 | Realizacja | Delegated | Kolumnę zadania |
@@ -101,15 +97,15 @@ Jedna globalna macierz ustala porządek Q1 → Q2 → Q3 → Q4, wewnątrz ćwia
 Planning    [Week]  Today  Review               ‹  2026-W51  ›
 Q1 do decyzji 1       Big Rocks 3       Obszary do decyzji 3
 
-Odpowiedzialności                  Security Leader · cel 1
+Odpowiedzialności                  Security Lead · cel 1
 Delivery                           Ostatni postęp 18 dni temu
-  FCM                 2/2          Propozycje według Matrix
-  OMTC                0/1          Q2 · 8   Security Strategy
-  PT-Link      cel osiągnięty        ☆ Uzgodnić standard obsługi luk
-  CRA                 1/1          Q2 · 12  Security Review
+  Checkout                 2/2          Propozycje według Matrix
+  Platform                0/1          Q2 · 8   Security Strategy
+  Integrations      cel osiągnięty        ☆ Uzgodnić standard obsługi luk
+  Reporting                 1/1          Q2 · 12  Security Review
 Leadership                           ☆ Przygotować zakres przeglądu
-› Security Leader     0/1
-  RTE              pominięto       [Dodaj zadanie]  [Pomiń ten tydzień]
+› Security Lead     0/1
+  Operations              pominięto       [Dodaj zadanie]  [Pomiń ten tydzień]
   People Leadership   0/2
 Growth                             W   Zaplanuj     B   Big Rock
   Personal Development   pauza     T   Dziś        P   Szczegóły
@@ -123,24 +119,24 @@ Na wąskim panelu wybór roli otwiera listę zamiast drugiej kolumny. Esc wraca 
 - **Stan decyzji** ma wartości „Do decyzji”, „Zaplanowano” i „Świadomie pomijam”. Pokazywać osobno stopień pokrycia celu. Jeden wybór przy celu dwóch daje „Zaplanowano 1/2”. Pomiń dotyczy wyłącznie wybranego tygodnia. Jeżeli są już wybrane zobowiązania, pokazać je do rozstrzygnięcia zamiast je usuwać.
 - **Okresy dłuższe niż tydzień** — pokazywać liczbę wykonanych w okresie, wybranych otwartych i pozostałe minimum. Dla celu dwutygodniowego 1 wykonany w pierwszym tygodniu pokrywa cały okres. Pominięcie jednego tygodnia nie zeruje celu całego okresu. Okres miesięczny rozliczać po dacie wykonania. Przy tygodniu na przełomie miesięcy pokazać oba okresy i poprosić o dzień przed zaliczeniem planu do konkretnego miesiąca.
 - **Jedno otwarte zobowiązanie** na zadanie. Przeniesienie do kolejnego tygodnia zapisuje poprzednią decyzję jako przeniesioną i pyta, czy utrzymać gwiazdkę. Przy przeniesieniu z przyszłości na dziś pokazać daty przed zmianą.
-- **Próba równowagi** — pięć zadań FCM może pozostawać najwyżej w Matrix. Podczas planowania trzeba jednak zobaczyć również puste SEC. Wybór SEC z Q2 nie zmienia kolejności FCM. Użytkownik może świadomie poświęcić tydzień wyłącznie FCM.
+- **Próba równowagi** — pięć zadań Checkout może pozostawać najwyżej w Matrix. Podczas planowania trzeba jednak zobaczyć również puste SE. Wybór SE z Q2 nie zmienia kolejności Checkout. Użytkownik może świadomie poświęcić tydzień wyłącznie Checkout.
 
 ## 4. Today
 
-**Rano** — najpierw pokaż niewykonane pozycje z poprzednich dni, pilne Q1 do rozstrzygnięcia, rezerwacje i należne kontakty. Z tygodnia zaproponuj niewykonane Big Rocks, zwłaszcza w długo pomijanych obszarach. Przy sugestii podaj konkretny powód, np. „SEC · 0/1 · ostatni postęp 18 dni temu”. W obrębie grupy stosuj kolejność Matrix. Użytkownik wybiera pozycje na dziś.
+**Rano** — najpierw pokaż niewykonane pozycje z poprzednich dni, pilne Q1 do rozstrzygnięcia, rezerwacje i należne kontakty. Z tygodnia zaproponuj niewykonane Big Rocks, zwłaszcza w długo pomijanych obszarach. Przy sugestii podaj konkretny powód, np. „SE · 0/1 · ostatni postęp 18 dni temu”. W obrębie grupy stosuj kolejność Matrix. Użytkownik wybiera pozycje na dziś.
 
 **W ciągu dnia** — lista zawiera wybrane działania, kontakty i rezerwacje. W jednym wierszu pokazujemy wszystkie powody obecności zadania. Dla oczekującej delegacji podstawową akcją jest „Zapisz kontakt”, dla zadania własnego „Wykonaj”. Zakończenie zadania wywołuje tę samą operację co w Kanbanie.
 
-**Pod koniec dnia** — przy niewykonanej pozycji wybór „Dziś”, „Inny dzień”, „Zostaw w tygodniu” lub „Zwróć do backlogu”. Po północy zaległe pozycje czekają na decyzję. System nie przesuwa dat samodzielnie. Można przeznaczyć cały dzień na FCM, a następny na Security. Równowagę oceniamy w skali obowiązującego okresu.
+**Pod koniec dnia** — przy niewykonanej pozycji wybór „Dziś”, „Inny dzień”, „Zostaw w tygodniu” lub „Zwróć do backlogu”. Po północy zaległe pozycje czekają na decyzję. System nie przesuwa dat samodzielnie. Można przeznaczyć cały dzień na Checkout, a następny na Security. Równowagę oceniamy w skali obowiązującego okresu.
 
 ```text
 Planning    Week  [Today]  Review              Czwartek, 17 grudnia
 Wczoraj · 2 do decyzji                          [Przejrzyj]
 
 Dzisiaj
-  Q1  FCM  ☐ Zatwierdzić wydanie
-  Q2  SEC  ★ Uzgodnić plan napraw            10.00–11.30 · Outlook
-  Q2  PPL  ★ Przygotować plan rozwoju
+  Q1  Checkout  ☐ Zatwierdzić wydanie
+  Q2  SE  ★ Uzgodnić plan napraw            10.00–11.30 · Outlook
+  Q2  PE  ★ Przygotować plan rozwoju
 
 Wymaga kontaktu
   Q2  PTL    Ola · potwierdzenie kosztów        [Kontakt] [Przełóż]
@@ -161,11 +157,11 @@ Przykład tygodnia z fikcyjnymi wynikami:
 
 | Area | Cel | Wybrano ★ | Wykonano ★ | Wszystkie wykonane | Wniosek |
 | --- | ---: | ---: | ---: | ---: | --- |
-| FCM | 2 | 2 | 2 | 15 | Cel osiągnięty |
-| CRA | 1 | 1 | 1 | 3 | Cel osiągnięty |
-| Security Leader | 1 | 1 | 0 | 4 | Cztery drobne sprawy, kluczowy rezultat nadal otwarty |
+| Checkout | 2 | 2 | 2 | 15 | Cel osiągnięty |
+| Reporting | 1 | 1 | 1 | 3 | Cel osiągnięty |
+| Security Lead | 1 | 1 | 0 | 4 | Cztery drobne sprawy, kluczowy rezultat nadal otwarty |
 | People Leadership | 2 | 1 | 1 | 2 | Częściowy postęp |
-| RTE | 1 | 0 | 0 | 0 | Świadome pominięcie w tym tygodniu |
+| Operations | 1 | 0 | 0 | 0 | Świadome pominięcie w tym tygodniu |
 
 ### Historia i reguły liczenia
 
@@ -278,7 +274,7 @@ Przykład wpisu planu, ze skróconymi ID:
     }
   ],
   "skippedAreas": [
-    { "areaId": "rte", "reason": "Przegląd zakończony tydzień wcześniej" }
+    { "areaId": "operations", "reason": "Przegląd zakończony tydzień wcześniej" }
   ]
 }
 ```
@@ -302,7 +298,7 @@ Każdy etap kończy się działającym przebiegiem, testami i osobnym commitem. 
 | --- | --- | --- |
 | 1. Areas | `areas.ts` — definicje i cykle. `settings.ts`, `model.ts`, `store.ts`, `forms.ts`, `details.ts`, `ui.ts` — konfiguracja, przypisania, etykiety i filtry | Dodać dziewiątą rolę, przypisać istniejący projekt, zmienić nazwę, zarchiwizować i przywrócić. Własne pliki bez Area nadal działają |
 | 2. Week | `planning.ts` — stan i wybór działań. `planning-repository.ts` — pliki planu. `planning-view.ts`, `main.ts`, `keyboard.ts` — widok, polecenia i W. Rozszerzyć Recovery | Plan Q1 i wybór działań według Areas w jednym tygodniu. Restart odtwarza wybory i pominięcia |
-| 3. Big Rocks i równowaga | Cele okresowe, klawisz B, licznik wybranych działań, utrwalenie początku planu i obserwacja wykonań od pierwszego dnia | Widoczne zaniedbane SEC mimo pięciu wyżej ustawionych spraw FCM. Brak podwójnego zaliczenia |
+| 3. Big Rocks i równowaga | Cele okresowe, klawisz B, licznik wybranych działań, utrwalenie początku planu i obserwacja wykonań od pierwszego dnia | Widoczne zaniedbane SE mimo pięciu wyżej ustawionych spraw Checkout. Brak podwójnego zaliczenia |
 | 4. Today | Wybór dnia, T i P, filtry Kanbanu, lista decyzji z wczoraj, zmiana tygodnia | To samo zadanie w Week, Today i Kanbanie. Jeden checkbox aktualizuje wszystkie widoki |
 | 5. Notes | `forms.ts`, `details.ts`, `model.ts`, `store.ts`, `recovery.ts` — Add to project → Note i dopisek z panelu | Dwie informacje pod jedną datą, zachowany tekst projektu i liczba zadań |
 | 6. Delegowanie | Role kolumn, osoba, blokada, F, kontakt w Today, Waiting i filtr osoby | Umówić, przełożyć i zamknąć kontakt z klawiatury, również po zmianie nazwy kolumny |
@@ -318,7 +314,7 @@ Każdy etap kończy się działającym przebiegiem, testami i osobnym commitem. 
 
 ### Próba od poniedziałku do piątku
 
-W Matrix jest pięć projektów FCM przed projektem Security Leader. CRA ma pilny raport, OMTC czeka na decyzję, Personal Development nie ma projektów. Użytkownik przegląda Q1, wybiera raport CRA i dwie sprawy FCM. W pustym planie SEC widzi sugestię z Q2, wybiera ją przez B i planuje na środę. Dla własnego rozwoju tworzy pierwsze działanie albo świadomie pomija tydzień. W środę zaznacza wykonanie w edytorze. W piątek powinien zobaczyć odrębne wyniki CRA, FCM i SEC, a także powód pominięcia. Globalna kolejność Matrix jest taka sama jak w poniedziałek.
+W Matrix jest pięć projektów Checkout przed projektem Security Lead. Reporting ma pilny raport, Platform czeka na decyzję, Personal Development nie ma projektów. Użytkownik przegląda Q1, wybiera raport Reporting i dwie sprawy Checkout. W pustym planie SE widzi sugestię z Q2, wybiera ją przez B i planuje na środę. Dla własnego rozwoju tworzy pierwsze działanie albo świadomie pomija tydzień. W środę zaznacza wykonanie w edytorze. W piątek powinien zobaczyć odrębne wyniki Reporting, Checkout i SE, a także powód pominięcia. Globalna kolejność Matrix jest taka sama jak w poniedziałek.
 
 ### Testy regresji
 

@@ -1,5 +1,5 @@
 import { open as openNote } from "./forms";
-import { area, template, type Area } from "./planning";
+import { area, managerRoles, managerStarter, type Area } from "./planning";
 import { ask, btn, dialog, submit, areaSelect } from "./forms";
 import { check, uid, type Project } from "./model";
 import type { Store, Write } from "./store";
@@ -64,7 +64,7 @@ export function areaSettings(parent: HTMLElement, s: Store) {
       m = dialog(s.app, old ? "Edit area" : "New area"),
       body = m.contentEl;
     const name = field(body, "Area name", a.name),
-      code = field(body, "Abbreviation", a.code);
+      code = field(body, "Abbreviation (two letters)", a.code);
     submit(m, s, "Save area", async () => {
       const next = {
         ...a,
@@ -103,7 +103,21 @@ export function areaSettings(parent: HTMLElement, s: Store) {
     area("Project A", "PA"),
     area("Responsibility B", "RB"),
   ]);
-  preview("Preview Dev template", template);
+  btn(footer, "Engineering Manager Starter", () =>
+    s.action(async () => {
+      const confirmed = await ask(
+        s.app,
+        "Add missing areas to your weekly plan?\n\n" +
+          managerRoles
+            .map((role) => role.code + " · " + role.name + " · " + role.focus)
+            .join("\n"),
+      );
+      if (confirmed) {
+        const missing = managerStarter(s.plan.areas);
+        if (missing.length) await save([...s.plan.areas, ...missing]);
+      }
+    }),
+  );
   btn(bar, "Assign projects", () => assignAreas(s));
   btn(footer, "Restore assignments", () =>
     s.action(async () => {

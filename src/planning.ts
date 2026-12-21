@@ -78,17 +78,36 @@ export const area = (name: string, code = ""): Area => ({
   name,
   code,
 });
-export function template() {
-  return [
-    area("FCM", "FCM"),
-    area("OMTC Migracja do FCM", "OMTC"),
-    area("PT-Link", "PTL"),
-    area("CRA", "CRA"),
-    area("Security Leader", "SEC"),
-    area("RTE", "RTE"),
-    area("People Leadership", "PPL"),
-    area("Personal Development", "DEV"),
-  ];
+export const managerRoles = [
+  {
+    name: "Delivery",
+    code: "DL",
+    focus: "Product outcomes and delivery commitments",
+  },
+  {
+    name: "People",
+    code: "PE",
+    focus: "Coaching, feedback and team development",
+  },
+  {
+    name: "Org Change",
+    code: "OC",
+    focus: "Processes and how teams work together",
+  },
+  {
+    name: "Self Development",
+    code: "SD",
+    focus: "Sharpen the saw through learning, reflection and renewal",
+  },
+];
+export function managerStarter(existing: Area[] = []) {
+  const names = new Set(existing.map((a) => a.name.trim().toLowerCase()));
+  const codes = new Set(existing.map((a) => a.code.trim().toLowerCase()));
+  return managerRoles
+    .filter((role) => !names.has(role.name.toLowerCase()))
+    .map((role) =>
+      area(role.name, codes.has(role.code.toLowerCase()) ? "" : role.code),
+    );
 }
 const safe = (v: string) => typeof v === "string" && /^[\w-]+$/.test(v);
 function unique(list: string[]) {
@@ -562,6 +581,15 @@ export class Planning {
   }
   async saveAreas(areas: Area[]) {
     validateAreas(areas);
+    const previousCodes = new Map(this.areas.map((a) => [a.id, a.code]));
+    for (const a of areas)
+      check(
+        !a.code ||
+          previousCodes.get(a.id) === a.code ||
+          /^\p{L}{2}$/u.test(a.code),
+        "Use two letters for the area abbreviation, or leave it empty.",
+      );
+
     check(
       ![...this.s.errors.keys()].some((path) =>
         areaFilePath(this.s.c.areasFolder, path),

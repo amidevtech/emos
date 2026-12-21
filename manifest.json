@@ -1,9 +1,9 @@
 {
   "id": "emos",
   "name": "EMOS",
-  "version": "0.5.0",
-  "minAppVersion": "1.12.3",
-  "description": "Capture ideas, prioritize projects in an Eisenhower matrix and manage tasks on a Kanban board.",
+  "version": "1.0.0",
+  "minAppVersion": "1.12.4",
+  "description": "Capture meeting notes, prioritize tasks and projects in an Eisenhower matrix, and plan your week across engineering management roles. Track delegated work and follow-ups on a Kanban board.",
   "author": "EMOS",
   "isDesktopOnly": true
 }

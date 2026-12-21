@@ -2,7 +2,7 @@
 
 EMOS helps engineering managers turn meeting notes into a week of work that reflects everything they are responsible for, from reliable delivery to the growth of their team.
 
-The plugin runs locally in **Obsidian Desktop 1.12.3 or later**. It works offline and stores projects, tasks and plans in your vault. The examples below follow a manager balancing checkout reliability, on-call coverage and team development. The same workflow suits tech leads and individual contributors who track work across several responsibilities.
+The plugin runs locally in **Obsidian Desktop 1.12.4 or later**. It works offline and stores projects, tasks and plans in your vault. The examples below follow a manager balancing checkout reliability, on-call coverage and team development. The same workflow suits tech leads and individual contributors who track work across several responsibilities.
 
 ![EMOS Matrix in Obsidian. In Do first, Approve coverage for Friday sits between Checkout reliability and On-call handover.](./docs/screenshots/matrix.png)
 
@@ -86,7 +86,16 @@ In **Settings → EMOS → Kanban columns**, add, rename, reorder or remove midd
 
 ## Plan by responsibility
 
-**Areas** represent ongoing responsibilities such as Delivery, People or Hiring. Create them in **Settings → EMOS → Areas**, give them short display codes and put them in the order you want to review them. Assign projects individually or in bulk. Tasks inherit the project's Area and can override it. Each Area has a Markdown note for context and links. Assigning a project adds an Area link to its properties, so you can also find it through Obsidian backlinks.
+**Areas** represent ongoing responsibilities such as Delivery, People or Hiring. Create them in **Settings → EMOS → Areas**, give them optional two-letter abbreviations and put them in the order you want to review them. Assign projects individually or in bulk. Tasks inherit the project's Area and can override it. Each Area has a Markdown note for context and links. Assigning a project adds an Area link to its properties, so you can also find it through Obsidian backlinks.
+
+In **Settings → EMOS → Areas**, select **Engineering Manager Starter** to preview four responsibilities. Applying it adds missing Areas and keeps existing assignments.
+
+| Area | Code | Focus | Example weekly commitment |
+| --- | --- | --- | --- |
+| **Delivery** | DL | Product outcomes | Agree on a checkout reliability target before the next release. |
+| **People** | PE | Team growth | Give an engineer feedback on their first design review. |
+| **Org Change** | OC | Processes and collaboration | Try a shorter handover between product and engineering. |
+| **Self Development** | SD | Sharpen the saw | Reserve time to reflect on a hard conversation and practice a different approach. |
 
 ![Weekly planning in the Delivery Area. Review error budget is planned for Monday while Assign alert owners is still available.](./docs/screenshots/week.png)
 
