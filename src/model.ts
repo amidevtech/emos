@@ -231,7 +231,7 @@ export function parse(
     typeof id === "string" &&
       /^[\w-]+$/.test(id) &&
       (f.emos_area == null ||
-        (typeof f.emos_area === "string" && /^[\w-]+$/.test(f.emos_area))) &&
+        (typeof f.emos_area === "string" && /^(?:[\w-]+|\[\[[^\]\r\n]+\]\])$/.test(f.emos_area))) &&
       (f.emos_schema === 1 || f.emos_schema === 2) &&
       /^q[1-4]$/.test(String(f.emos_quadrant)) &&
       typeof rank === "number" &&

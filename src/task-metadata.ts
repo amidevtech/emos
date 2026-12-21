@@ -2,7 +2,7 @@ import type { Detail } from "./planning";
 import { linesOf, type Project, type Task } from "./model";
 
 const labels = {
-  area: "Area ID",
+  area: "Area",
   owner: "Owner",
   reason: "Waiting for",
   since: "Since",
@@ -21,7 +21,7 @@ export function readTaskMetadata(lines: string[], start: number) {
     const match = /^ {2,}- ([^:]+): (.*)$/.exec(lines[end]!);
     const key =
       match &&
-      Object.entries(labels).find(([, label]) => label === match[1])?.[0];
+      Object.entries(labels).find(([, label]) => label === (match[1] === "Area ID" ? "Area" : match[1]))?.[0];
     if (!match || !key) break;
     const value = match[2]!;
     if (key === "area" && value === "Unassigned") values[key] = null;
@@ -42,7 +42,7 @@ export function taskMetadataLines(detail: Detail | undefined) {
   if (!detail) return [];
   return (Object.keys(labels) as (keyof Detail)[]).flatMap((key) => {
     const value = detail[key];
-    if (value === null) return ["  - Area ID: Unassigned"];
+    if (value === null) return ["  - Area: Unassigned"];
     if (!value?.length) return [];
     const text = Array.isArray(value) ? value.join(", ") : value;
     const encoded =

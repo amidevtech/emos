@@ -157,6 +157,17 @@ export class Store extends Repository {
   }
 
   private singles = new Map<string, Project[]>();
+  override decode(path: string, raw: string) {
+    const project = super.decode(path, raw);
+    const reference = project.area;
+    const planning = this.plan;
+    return {
+      ...project,
+      get area() {
+        return planning.resolveArea(reference, path);
+      },
+    };
+  }
   get tasksPath() {
     return this.c.projects + "/@Tasks.md";
   }
@@ -632,7 +643,7 @@ export class Store extends Repository {
     if (detail && clearFollow) delete detail.follow;
     if (p.single && detail && areaOverride !== undefined) {
       if (areaOverride === "") delete detail.area;
-      else detail.area = areaOverride;
+      else detail.area = areaOverride && this.plan.areaReference(areaOverride);
     }
     if (p.single) {
       this.guard(p);
@@ -810,10 +821,12 @@ export class Store extends Repository {
         .filter(Boolean)
         .join("\n");
       const detail = { ...this.plan.detail(p, t) };
-      delete detail.area;
+      if (p.area) detail.area = this.plan.areaReference(p.area);
+      else delete detail.area;
       const block = renderSingle(
         {
           ...p,
+          area: "",
           created: p.created || today(),
           note: this.relocate(note, path, p.path),
           tasks: [{ ...t, detail, title: this.relocate(t.title, path, p.path) }],
@@ -1013,12 +1026,13 @@ export class Store extends Repository {
           id: uid(),
           q,
           rank: position(this.quadrantItems(q), 0) ?? Number.MIN_SAFE_INTEGER,
-          area,
+          area: "",
           at: e.at,
           completed: log.done ? today() : undefined,
         },
         taskLine(this.relocate(title, path), e.id, 0, log.done),
         this.relocate(note, path),
+        area ? { area: this.plan.areaReference(area) } : undefined,
       );
       after = insertBlock(before ?? emptyTasks, block, log.done);
       readSingles(path, after);

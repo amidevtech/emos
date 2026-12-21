@@ -1,3 +1,4 @@
+import { clearSingleArea } from "./standalone";
 import { writeTaskMetadata } from "./task-metadata";
 import { planningNote, readPlanningNote } from "./planning-note";
 import { parseYaml, stringifyYaml } from "obsidian";
@@ -8,6 +9,7 @@ import {
   week,
   visible,
   fields,
+  linesOf,
   type Project,
   type Task,
 } from "./model";
@@ -219,14 +221,56 @@ export class Planning {
   notePath(id: string) {
     return [...this.notes].find(([, n]) => n.area.id === id)?.[0];
   }
-  projectAreaFields(id: string) {
+  areaReference(id: string) {
     const path = this.notePath(id);
+    return path ? "[[" + path.slice(0, -3) + "]]" : id;
+  }
+  resolveArea(reference?: string, source = "") {
+    if (!reference?.startsWith("[[")) return reference || "";
+    const link = reference.slice(2, -2).split("|")[0]!;
+    const path =
+      this.s.app.metadataCache?.getFirstLinkpathDest(link, source)?.path ??
+      (link.endsWith(".md") ? link : link + ".md");
+    return this.notes.get(path)?.area.id ?? "";
+  }
+  projectAreaFields(id: string) {
     return {
-      emos_area: id ? JSON.stringify(id) : null,
-      emos_area_link: path
-        ? JSON.stringify("[[" + path.slice(0, -3) + "]]")
-        : null,
+      emos_area: id ? JSON.stringify(this.areaReference(id)) : null,
+      emos_area_link: null,
     };
+  }
+  async migrateAreaLinks(folder = this.s.c.areasFolder) {
+    this.s.guard();
+    const writes = new Map<string, Write>();
+    const getLink = (id: string) => {
+      const path = this.notePath(id);
+      return path && "[[" + folder + path.slice(this.s.c.areasFolder.length, -3) + "]]";
+    };
+    for (const p of [...this.s.workItems].sort((a, b) => b.first - a.first)) {
+      let after = writes.get(p.path)?.after ?? p.raw;
+      if (p.single) {
+        const t = p.tasks[0]!;
+        const detail = this.detail(p, t);
+        const area = this.effective(p, t);
+        const link = area ? getLink(area) : undefined;
+        if (area && !link) continue;
+        if (link || p.area || detail.area === null) {
+          after = writeTaskMetadata({ ...p, raw: after }, t, {
+            ...detail, area: link ?? detail.area,
+          });
+          after = linesOf(after, (lines) => {
+            lines[p.first] = clearSingleArea(lines[p.first]!);
+          });
+        }
+      } else if (p.area) {
+        const link = getLink(p.area);
+        if (!link) continue;
+        after = fields(after, { emos_area: JSON.stringify(link), emos_area_link: null });
+      }
+      if (after !== p.raw) writes.set(p.path, { path: p.path, before: p.raw, after });
+    }
+    if (writes.size) await this.s.start({ operation: uid(), writes: [...writes.values()] });
+    return writes.size;
   }
   revision = 0;
   events = new Map<string, Result[]>();
@@ -381,7 +425,7 @@ export class Planning {
         "Choose an active area",
       );
       const detail = { ...this.detail(p, t) };
-      if (id !== (p.area || "")) detail.area = id || null;
+      if (id !== (p.area || "")) detail.area = id ? this.areaReference(id) : null;
       else delete detail.area;
       writes.push({ path: p.path, before: p.raw, after: writeTaskMetadata(p, t, detail) });
     }
@@ -663,18 +707,7 @@ export class Planning {
       }
       check((await this.s.read(path)) === content, "Could not verify " + path);
     }
-    const writes: Write[] = [];
-    for (const project of this.s.projects) {
-      const source = project.area && this.notePath(project.area);
-      if (!source) continue;
-      const link = folder + source.slice(this.s.c.areasFolder.length, -3);
-      const after = fields(project.raw, {
-        emos_area_link: JSON.stringify("[[" + link + "]]"),
-      });
-      if (after !== project.raw)
-        writes.push({ path: project.path, before: project.raw, after });
-    }
-    if (writes.length) await this.s.start({ operation: uid(), writes });
+    await this.migrateAreaLinks(folder);
   }
   role(t: Task) {
     return this.s.c.roles[this.s.columnFor(t).id];
@@ -747,13 +780,14 @@ export class Planning {
     validateDetail(d);
     const detail = { ...d };
     if (!p.single) delete detail.area;
+    else if (detail.area) detail.area = this.areaReference(this.resolveArea(detail.area, p.path) || detail.area);
     const after = writeTaskMetadata(p, t, detail);
     if (after !== p.raw)
       await this.s.start({ operation: uid(), writes: [{ path: p.path, before: p.raw, after }] });
   }
   effective(p: Project, t?: Task) {
     const override = p.single && t ? this.detail(p, t).area : undefined;
-    return override === null ? "" : override || p.area || "";
+    return override === null ? "" : this.resolveArea(override ?? p.area, p.path);
   }
   label(id: string, short = false) {
     const a = this.areas.find((x) => x.id === id);

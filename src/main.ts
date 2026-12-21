@@ -71,6 +71,14 @@ export default class Emos extends Plugin {
         btn(m.contentEl, "Cancel", () => m.close());
       });
     this.addCommand({
+      id: "migrate-area-links",
+      name: "Convert area assignments to note links",
+      callback: () => s.action(async () => {
+        const count = await s.plan.migrateAreaLinks();
+        new Notice(count ? "Area links updated in " + count + " notes." : "Area links are up to date.");
+      }),
+    });
+    this.addCommand({
       id: "migrate-task-details",
       name: "Move legacy task details into task notes",
       callback: () => s.action(async () => {

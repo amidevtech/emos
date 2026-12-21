@@ -20,6 +20,11 @@ export function setSingleOrder(line: string, q: number, rank: number) {
   check(match, "Missing standalone task metadata");
   return header({ ...(JSON.parse(match[1]!) as Metadata), q, rank });
 }
+export function clearSingleArea(line: string) {
+  const match = headerPattern.exec(line);
+  check(match, "Missing standalone task metadata");
+  return header({ ...(JSON.parse(match[1]!) as Metadata), area: "" });
+}
 // Preserve the previous line-based order before inserting or removing blocks.
 function blockLines(raw: string) {
   return raw.split(/\r?\n/).map((line, index) => {

@@ -161,7 +161,7 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
   caption(input, "Task title");
   const columns = s.columns;
   const taskArea = t && s.plan.detail(p, t).area;
-  const selectedArea = taskArea === null ? ":unassigned" : taskArea || "";
+  const selectedArea = taskArea === null ? ":unassigned" : s.plan.resolveArea(taskArea, p.path);
   const override =
     p.single && t?.id && s.plan.areas.length
       ? areaSelect(s, m.contentEl, selectedArea, false, true)

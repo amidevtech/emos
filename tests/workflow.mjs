@@ -1514,3 +1514,30 @@ test("legacy task details migrate into project and standalone notes with backups
   await s.convertTask(converted);
   assert.deepEqual(s.workItems.find((p) => p.id === single.id).tasks[0].detail, detail);
 });
+
+test("Area assignments use links that resolve after an Obsidian rename", async () => {
+  const {s, files} = setup();
+  const role = M.area("Delivery");
+  await s.plan.saveAreas([role]);
+  const original = await add(s, "Project");
+  await s.plan.assign([original], role.id);
+  await s.capture("Standalone");
+  await s.route(s.items[0], "single", "Standalone", 0, [], undefined, role.id);
+  const oldPath = s.plan.notePath(role.id);
+  const newPath = defaults.areasFolder + "/Delivery renamed.md";
+  const oldLink = "[[" + oldPath.slice(0, -3) + "]]";
+  const newLink = "[[" + newPath.slice(0, -3) + "]]";
+  assert.ok(files.get(original.path).includes('emos_area: "' + oldLink + '"'));
+  assert.ok(files.get(s.tasksPath).includes("  - Area: " + oldLink));
+  assert.equal(await s.plan.migrateAreaLinks(), 0);
+
+  await s.vault.rename(s.file(oldPath), newPath);
+  await s.refresh(oldPath);
+  await s.refresh(newPath);
+  for (const path of [original.path, s.tasksPath]) {
+    files.set(path, files.get(path).replace(oldLink, newLink));
+    await s.refresh(path);
+  }
+  for (const item of s.workItems)
+    assert.equal(s.plan.effective(item, item.tasks[0]), role.id);
+});
