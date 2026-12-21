@@ -101,7 +101,7 @@ In **Settings → EMOS → Areas**, select **Engineering Manager Starter** to pr
 
 | Planning view | How to use it |
 | --- | --- |
-| **Week** | Choose a week. Each Area shows **Available tasks** and **Planned this week** in Matrix priority order. Drag between lanes or use **Add to week**. Drop across Areas to reassign responsibility. Use **Set day** when a commitment needs a date. |
+| **Week** | Choose a week. Each Area shows **Available tasks** and **Planned this week** in Matrix priority order. Drag between lanes or use **Add to week**. Drag standalone tasks across Areas to reassign them. Project tasks use their project’s Area. Use **Set day** when a commitment needs a date. |
 | **Today** | See tasks scheduled for today. The **Overdue** section surfaces past planned days. Open the task to act on it or mark it complete. |
 | **Review** | Review completed and unfinished commitments by Area. Move unfinished items to next week or remove them from this week. Resolve missing references, then **Close week** to keep a snapshot. **Preview export** shows the completed items before appending them to the weekly Markdown note. |
 

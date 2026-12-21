@@ -744,7 +744,7 @@ export class Board extends ItemView {
             card,
             (t.id ? "" : "Assign ID · ") +
               t.title +
-              (s.plan.detail(p, t).area
+              (p.single && s.plan.detail(p, t).area
                 ? " · " + s.plan.label(s.plan.effective(p, t), true)
                 : ""),
             () => taskDialog(s, p, t),

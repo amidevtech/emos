@@ -630,7 +630,7 @@ export class Store extends Repository {
       (nextTask.done || (this.plan.waiting(t) && !this.plan.waiting(nextTask)))
     );
     if (detail && clearFollow) delete detail.follow;
-    if (detail && areaOverride !== undefined) {
+    if (p.single && detail && areaOverride !== undefined) {
       if (areaOverride === "") delete detail.area;
       else detail.area = areaOverride;
     }
@@ -667,8 +667,10 @@ export class Store extends Repository {
       if (t) l[t.line] = row;
       else l.splice(p.last, 0, row);
     });
-    if (t && detail && (areaOverride !== undefined || clearFollow))
+    if (t && detail && (detail.area !== undefined || clearFollow)) {
+      delete detail.area;
       after = writeTaskMetadata({ ...p, raw: after }, t, detail);
+    }
     if (t && t.done !== (lane === done.id)) {
       this.guard(p);
       const next = this.decode(p.path, after);
@@ -774,6 +776,9 @@ export class Store extends Repository {
       const path = this.projectPath(base, today(), false);
       const e = { id: p.id, at: p.created || stamp() } as Entry;
       const title = this.relocate(p.title, path, p.path);
+      const area = this.plan.effective(p, t);
+      const detail = { ...this.plan.detail(p, t) };
+      delete detail.area;
       let after = createProject(
         e,
         title,
@@ -784,16 +789,16 @@ export class Store extends Repository {
       );
       const last = this.decode(path, after).last;
       after = linesOf(after, (l) =>
-        l.splice(last, 0, taskLine(title, t.id, t.lane, t.done), ...taskMetadataLines(t.detail)),
+        l.splice(last, 0, taskLine(title, t.id, t.lane, t.done), ...taskMetadataLines(detail)),
       );
-      if (p.area) after = fields(after, this.plan.projectAreaFields(p.area));
+      if (area) after = fields(after, this.plan.projectAreaFields(area));
       await this.start({
         operation: uid(),
         writes: [
           { path, before: null, after },
           { path: p.path, before: p.raw, after: stripBlock(p) },
           ...this.plan.areaProjectWrites([
-            { project: this.decode(path, after), area: p.area || "" },
+            { project: this.decode(path, after), area },
           ]),
         ],
       });
@@ -804,12 +809,14 @@ export class Store extends Repository {
       const note = [p.title !== t.title ? p.title : "", p.note]
         .filter(Boolean)
         .join("\n");
+      const detail = { ...this.plan.detail(p, t) };
+      delete detail.area;
       const block = renderSingle(
         {
           ...p,
           created: p.created || today(),
           note: this.relocate(note, path, p.path),
-          tasks: [{ ...t, title: this.relocate(t.title, path, p.path) }],
+          tasks: [{ ...t, detail, title: this.relocate(t.title, path, p.path) }],
         },
         t.done ? today() : undefined,
       );

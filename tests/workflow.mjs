@@ -1013,7 +1013,7 @@ test("horizontal task navigation advances from a task, vertical navigation uses 
   );
   assert.equal(focused, nextTopic);
 });
-test("areas keep stable IDs and overrides",async()=>{
+test("areas keep stable IDs and project tasks inherit their area",async()=>{
 const {s}=setup(),p=await add(s)
 const a=Array.from({length:50},(_,i)=>M.area("Role "+i))
 await s.plan.saveAreas(a)
@@ -1022,7 +1022,7 @@ await s.plan.assign([p],a[1].id)
 let next=s.active[0]
 await s.plan.setDetail(next,next.tasks[0],{area:a[2].id})
 next=s.active[0]
-assert.equal(s.plan.effective(next,next.tasks[0]),a[2].id)
+assert.equal(s.plan.effective(next,next.tasks[0]),a[1].id)
 assert.equal(s.plan.effective(next,next.tasks[1]),a[1].id)
 })
 test("planning move recovers destination before previous week removal",async()=>{
@@ -1277,7 +1277,7 @@ test("Kanban includes Q1 standalone tasks alongside projects until archived", as
   assert.deepEqual(s.kanbanItems.map(p => p.id), [project.id]);
 });
 
-test("weekly Areas show Matrix order, overrides, empty roles and completed commitments", async () => {
+test("weekly Areas show Matrix order, inherited areas, empty roles and completed commitments", async () => {
   const {s} = setup();
   const delivery = M.area("Delivery"), leadership = M.area("Leadership"), empty = M.area("Development");
   await s.plan.saveAreas([leadership, delivery, empty]);
@@ -1290,44 +1290,36 @@ test("weekly Areas show Matrix order, overrides, empty roles and completed commi
   const w = week(M.today());
   let groups = s.plan.weekGroups(w);
   assert.deepEqual(groups.slice(0, 3).map(g => g.id), [leadership.id, delivery.id, empty.id]);
-  assert.deepEqual(groups.find(g => g.id === delivery.id).available.map(x => x.t.title), ["Urgent task", "Later task"]);
-  assert.equal(groups.find(g => g.id === leadership.id).available[0].t.title, "Leadership task");
+  assert.deepEqual(groups.find(g => g.id === delivery.id).available.map(x => x.t.title), ["Urgent task", "Leadership task", "Later task"]);
+  assert.equal(groups.find(g => g.id === leadership.id).available.length, 0);
   await s.plan.choose(p, p.tasks[0], w, {day: ""});
   await s.task(p, p.tasks[0].title, p.tasks[0], 5);
   groups = s.plan.weekGroups(w);
   assert.equal(groups.find(g => g.id === delivery.id).planned[0].t.done, true);
-  assert.equal(groups.find(g => g.id === delivery.id).available.length, 1);
+  assert.equal(groups.find(g => g.id === delivery.id).available.length, 2);
   assert.equal(groups.find(g => g.id === empty.id).planned.length, 0);
-  assert.equal(s.plan.weekGroups(w, "leadership task")[0].id, leadership.id);
+  assert.equal(s.plan.weekGroups(w, "leadership task")[0].id, delivery.id);
   await s.plan.assign([s.workItems.find(x => x.id === urgent.id)], leadership.id);
   assert.equal(s.plan.weekGroups(w).find(g => g.id === leadership.id).planned.length, 1);
 });
 
-test("moving between planning lanes saves area and week together", async () => {
+test("Planning can move standalone tasks across areas, while project tasks inherit their area", async () => {
   const {s} = setup();
   const a = M.area("Delivery"), b = M.area("Operations");
   await s.plan.saveAreas([a, b]);
-  const original = await add(s, "Release", 0, ["Check logs", "Publish"]);
-  await s.plan.assign([original], a.id);
-  let p = s.workItems.find(x => x.id === original.id);
-  let [task, sibling] = p.tasks;
-  const day = M.today(), w = week(day);
-  await s.plan.choose(p, task, w, {day}, b.id);
-  p = s.active[0];
-  [task, sibling] = p.tasks;
-  assert.equal(s.plan.effective(p, task), b.id);
-  assert.equal(s.plan.effective(p, sibling), a.id);
-  assert.equal(s.plan.get(w).items[0].areaAtSelection, b.id);
-  assert.equal(s.plan.get(w).items[0].day, day);
-  await s.plan.choose(p, task, w, null, "");
-  p = s.active[0];
-  [task] = p.tasks;
-  assert.equal(s.plan.find(task.id).length, 0);
-  assert.equal(s.plan.effective(p, task), "");
-  await s.plan.choose(p, task, w, null, a.id);
-  p = s.active[0];
-  [task] = p.tasks;
-  assert.equal(s.plan.detail(p, task).area, undefined);
+  const project = await add(s, "Release", 0, ["Check logs", "Publish"]);
+  await s.plan.assign([project], a.id);
+  const p = s.active[0], day = M.today(), w = week(day);
+  await assert.rejects(s.plan.choose(p, p.tasks[0], w, {day}, b.id));
+  await s.plan.choose(p, p.tasks[0], w, {day}, a.id);
+  assert.equal(s.plan.get(w).items[0].areaAtSelection, a.id);
+  await s.capture("Standalone");
+  await s.route(s.items[0], "single", "Standalone", 0, []);
+  const single = s.workItems.find((item) => item.single);
+  await s.plan.choose(single, single.tasks[0], w, {day}, b.id);
+  const updated = s.workItems.find((item) => item.single);
+  assert.equal(s.plan.effective(updated, updated.tasks[0]), b.id);
+  assert.equal(s.plan.get(w).items.find((item) => item.taskId === updated.tasks[0].id).day, day);
 });
 
 test("Matrix reorders projects and legacy standalone tasks together", async () => {

@@ -373,6 +373,7 @@ export class Planning {
     const writes: Write[] = [],
       at = stamp();
     const currentArea = this.effective(p, t);
+    check(p.single || targetArea === undefined || targetArea === currentArea, "Change the project area to move its tasks");
     const id = targetArea ?? currentArea;
     if (id !== currentArea) {
       check(
@@ -704,7 +705,9 @@ export class Planning {
         const t = p?.tasks.find((task) => task.id === taskId);
         check(p && t, "No matching task for " + taskId + " in " + path);
         const rows = targets.get(p.path) ?? [];
-        rows.push({ p, t, detail: { ...detail, ...t.detail } });
+        const merged = { ...detail, ...t.detail };
+        if (!p.single) delete merged.area;
+        rows.push({ p, t, detail: merged });
         targets.set(p.path, rows);
       }
       return { path, raw: this.raw.get(path) };
@@ -742,12 +745,14 @@ export class Planning {
     this.s.guard(p);
     check(t.id && p.tasks.includes(t));
     validateDetail(d);
-    const after = writeTaskMetadata(p, t, d);
+    const detail = { ...d };
+    if (!p.single) delete detail.area;
+    const after = writeTaskMetadata(p, t, detail);
     if (after !== p.raw)
       await this.s.start({ operation: uid(), writes: [{ path: p.path, before: p.raw, after }] });
   }
   effective(p: Project, t?: Task) {
-    const override = t && this.detail(p, t).area;
+    const override = p.single && t ? this.detail(p, t).area : undefined;
     return override === null ? "" : override || p.area || "";
   }
   label(id: string, short = false) {

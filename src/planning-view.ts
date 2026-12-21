@@ -104,6 +104,7 @@ export function planningView(
         ({ p, t }) => {
           if (!p || !t?.id || t.done || p.closed) return false;
           const sameArea = s.plan.effective(p, t) === group.id;
+          if (!p.single && !sameArea) return false;
           if (
             !sameArea &&
             group.id &&

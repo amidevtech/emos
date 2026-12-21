@@ -163,7 +163,7 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
   const taskArea = t && s.plan.detail(p, t).area;
   const selectedArea = taskArea === null ? ":unassigned" : taskArea || "";
   const override =
-    t?.id && s.plan.areas.length
+    p.single && t?.id && s.plan.areas.length
       ? areaSelect(s, m.contentEl, selectedArea, false, true)
       : null;
   const stage = t
