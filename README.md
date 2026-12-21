@@ -118,9 +118,15 @@ Press **?** on a board for the full shortcut reference. Shortcuts act on the foc
 | `EMOS/Projects/@Tasks.md` | Active and completed standalone task blocks. Archiving moves completed blocks to `EMOS/Projects/Completed/Tasks/YYYY-MM.md`. |
 | `EMOS/Areas/` | Area notes. You can create one manually with the text property `emos_type: area`. |
 | `EMOS/Weeks/YYYY-Www.md` | Weekly notes for routed Inbox entries and exported reviews. |
-| `EMOS/Planning/` | JSON files for weekly commitments, task details and completion records. Include this folder in vault backups and sync. |
+| `EMOS/Planning/weeks/YYYY-Www.md` | Weekly commitments with planned dates, Areas, task links, schedule changes and the review when the week is closed. Open it from Planning with **Open week plan note**. |
+| `EMOS/Planning/tasks/<project-id>.md` | Task details for a project or standalone item, including waiting reasons, owners, follow-up dates, contact history and calendar reservations. |
+| `EMOS/Planning/events/YYYY-Www.md` | Chronological record of completions and reopenings, with the Area and priority at the time of each change. |
 | `EMOS/Backups/` | Snapshots for operations such as bulk reordering, Area assignment and legacy migration. |
 | `.obsidian/plugins/emos/data.json` | Local settings, Inbox index and the recovery plan for an interrupted operation. |
+
+Planning notes open in Obsidian Reading view or any Markdown editor, including when EMOS is disabled. Their YAML properties store the structured plan; the marked Markdown section presents it for reading. Change commitments and reminders in EMOS, and write your own notes below the generated section. If you edit text inside the generated section, the next EMOS update keeps the previous text under **Previous planning text**. To restore a vault, keep project, standalone task and Area notes together with the planning notes; the stable IDs in their properties and task blocks reconnect them on **Rebuild index**. Custom folder paths, Kanban column definitions and their roles live in the plugin settings in `data.json`. The weekly plan lives separately from the weekly journal in `EMOS/Weeks/`. Include both folders in backups and sync.
+
+Run **EMOS: Rebuild index** to reload planning state directly from the Markdown notes in your configured vault folders. EMOS ignores older planning JSON files.
 
 You can edit project notes and checkboxes in Markdown. Keep the YAML properties, EMOS section markers, status tags and block IDs. Use one checkbox per task without nesting inside a project task section. Obsidian's automatic internal link updates help keep links current when project files move.
 

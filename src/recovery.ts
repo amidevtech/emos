@@ -212,6 +212,8 @@ export async function resumeJournal(s: Store, retry = true) {
     if (!equalText(now, w.removeArea || w.retireProject ? null : w.after)) {
       check(now === w.before, "Conflict. Compare the file " + w.path);
       await s.write(w);
+    } else if (retry && s.plan.matches(w.path)) {
+      await s.refresh(w.path);
     }
   }
   if (j.noteProject) {

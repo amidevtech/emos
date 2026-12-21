@@ -1,3 +1,4 @@
+import { planningNote, readPlanningNote } from "./planning-note";
 import { parseYaml, stringifyYaml } from "obsidian";
 import {
   check,
@@ -39,7 +40,30 @@ export type Detail = {
   follow?: string;
   contacts?: string[];
 };
+function record(value: unknown) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 function validateDetail(d: Detail) {
+  check(
+    record(d) &&
+      [
+        d.owner,
+        d.reason,
+        d.since,
+        d.follow,
+        d.booking,
+        d.start,
+        d.end,
+        d.url,
+      ].every((v) => v === undefined || typeof v === "string"),
+    "Invalid task details",
+  );
+  check(
+    d.contacts === undefined ||
+      (Array.isArray(d.contacts) &&
+        d.contacts.every((v) => typeof v === "string" && validDay(v))),
+    "Invalid contact history",
+  );
   check([d.since, d.follow, d.booking].every((x) => !x || validDay(x)));
   check(
     [d.start, d.end].every((x) => !x || /^([01]\d|2[0-3]):[0-5]\d$/.test(x)) &&
@@ -91,15 +115,13 @@ export function weekStart(w: string) {
 export function areaFilePath(folder: string, path: string) {
   return (
     path.startsWith(folder + "/") &&
-    /^(?:(?:index|area-[\w-]+)\.json|[^/.][^/]*\.md)$/.test(
-      path.slice(folder.length + 1),
-    )
+    /^(?:[^/.][^/]*\.md)$/.test(path.slice(folder.length + 1))
   );
 }
 export function planPath(root: string, path: string) {
   return (
     path.startsWith(root + "/") &&
-    /^(areas|tasks\/[\w-]+|(?:weeks|events)\/\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3]))\.json$/.test(
+    /^(?:tasks\/[\w-]+|(?:weeks|events)\/\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3]))\.md$/.test(
       path.slice(root.length + 1),
     )
   );
@@ -139,6 +161,22 @@ export type Result = {
   big?: boolean;
   done: boolean;
 };
+function validResult(e: Result) {
+  return (
+    record(e) &&
+    safe(e.id) &&
+    safe(e.task) &&
+    safe(e.project) &&
+    typeof e.done === "boolean" &&
+    typeof e.title === "string" &&
+    typeof e.label === "string" &&
+    typeof e.at === "string" &&
+    validDay(e.at.slice(0, 10)) &&
+    Number.isInteger(e.q) &&
+    e.q >= 0 &&
+    e.q < 4
+  );
+}
 export type PlannedTask = { p: Project; t: Task; item?: Item };
 export type WeekGroup = {
   id: string;
@@ -150,32 +188,13 @@ export class Planning {
   constructor(public s: Store) {}
   raw = new Map<string, string>();
   details = new Map<string, Details>();
-  private legacyAreas: Area[] = [];
-  private areaFiles = new Map<string, Area>();
-  private areaOrder?: string[];
   private notes = new Map<string, { area: Area; order: number }>();
-  private legacy() {
-    return this.areaOrder
-      ? this.areaOrder.map((id) => {
-          const a = this.areaFiles.get(id);
-          check(a, "Missing legacy area " + id);
-          return a;
-        })
-      : this.legacyAreas;
-  }
   get areas() {
-    const notes = [...this.notes.values()]
+    return [...this.notes.values()]
       .sort(
         (a, b) => a.order - b.order || a.area.name.localeCompare(b.area.name),
       )
       .map((n) => n.area);
-    return [
-      ...notes,
-      ...this.legacy().filter((a) => !notes.some((n) => n.id === a.id)),
-    ];
-  }
-  get needsAreaMigration() {
-    return !!(this.areaOrder?.length || this.legacyAreas.length);
   }
   notePath(id: string) {
     return [...this.notes].find(([, n]) => n.area.id === id)?.[0];
@@ -253,7 +272,19 @@ export class Planning {
       }
     );
   }
-  async save(plan: Plan) {
+  async save(plan: Plan, expected?: string | null) {
+    if (expected !== undefined)
+      check(
+        (this.raw.get(this.path("weeks/" + plan.week)) ?? null) === expected,
+        "Week changed. Reopen the review and try again.",
+      );
+    if (plan.closed)
+      check(
+        ![...this.s.errors.keys()].some((path) =>
+          path.startsWith(this.s.c.planning + "/events/"),
+        ),
+        "Resolve task history errors before closing a week.",
+      );
     check(!this.get(plan.week).closed, "Closed review");
     await this.s.start({
       operation: uid(),
@@ -311,7 +342,7 @@ export class Planning {
     this.s.guard(p);
     check(
       ![...this.s.errors.keys()].some((path) =>
-        path.startsWith(this.path("weeks/").slice(0, -5)),
+        path.startsWith(this.s.c.planning + "/weeks/"),
       ),
       "Resolve week file errors first",
     );
@@ -380,7 +411,7 @@ export class Planning {
     if (writes.length) await this.s.start({ operation: uid(), writes });
   }
   path(key: string) {
-    return this.s.c.planning + "/" + key + ".json";
+    return this.s.c.planning + "/" + key + ".md";
   }
   matches(path: string) {
     return (
@@ -389,7 +420,11 @@ export class Planning {
     );
   }
   async loadFile(path: string, raw: string | null) {
-    if (raw && path.endsWith(".md")) {
+    if (
+      raw &&
+      areaFilePath(this.s.c.areasFolder, path) &&
+      path.endsWith(".md")
+    ) {
       const fm = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw);
       const props = fm
         ? (parseYaml(fm[1]!) as Record<string, unknown> | null)
@@ -407,96 +442,55 @@ export class Planning {
   }
   ingest(path: string, raw: string | null) {
     if (areaFilePath(this.s.c.areasFolder, path)) {
-      if (path.endsWith(".md")) {
-        this.notes.delete(path);
-        this.raw.delete(path);
-        this.revision++;
-        if (!raw) return;
-        const fm = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw);
-        if (!fm) return;
-        const f = parseYaml(fm[1]!) as Record<string, unknown>;
-        if (f?.emos_type !== "area") return;
-        check(
-          f.emos_name == null || typeof f.emos_name === "string",
-          "Invalid area name",
-        );
-        const name = f.emos_name ?? path.split("/").at(-1)!.slice(0, -3);
-        const a = area(name);
-        Object.assign(a, {
-          id: f.emos_id,
-          code: f.emos_code ?? "",
-        });
-        if (f.emos_archived) a.archived = true;
-        validateAreas([a]);
-        this.notes.set(path, {
-          area: a,
-          order: Number(f.emos_order ?? Number.MAX_SAFE_INTEGER),
-        });
-        this.raw.set(path, raw);
-        return;
-      }
-      const name = path.slice(this.s.c.areasFolder.length + 1, -5);
-      if (raw === null) {
-        this.raw.delete(path);
-        if (name === "index") this.areaOrder = undefined;
-        else this.areaFiles.delete(name.slice(5));
-      } else {
-        const data = JSON.parse(raw) as {
-          schema: number;
-          order?: string[];
-          area?: Area;
-        };
-        check(data.schema === 1);
-        if (name === "index") {
-          check(Array.isArray(data.order) && data.order.every(safe));
-          unique(data.order);
-          this.areaOrder = data.order;
-        } else {
-          check(
-            data.area && data.area.id === name.slice(5),
-            "Area ID must match its filename",
-          );
-          validateAreas([data.area]);
-          this.areaFiles.set(data.area.id, data.area);
-        }
-        this.raw.set(path, raw);
-      }
+      this.notes.delete(path);
+      this.raw.delete(path);
       this.revision++;
+      if (!raw) return;
+      const fm = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw);
+      if (!fm) return;
+      const f = parseYaml(fm[1]!) as Record<string, unknown>;
+      if (f?.emos_type !== "area") return;
+      check(
+        f.emos_name == null || typeof f.emos_name === "string",
+        "Invalid area name",
+      );
+      const name = f.emos_name ?? path.split("/").at(-1)!.slice(0, -3);
+      const a = area(name);
+      Object.assign(a, {
+        id: f.emos_id,
+        code: f.emos_code ?? "",
+      });
+      if (f.emos_archived) a.archived = true;
+      validateAreas([a]);
+      this.notes.set(path, {
+        area: a,
+        order: Number(f.emos_order ?? Number.MAX_SAFE_INTEGER),
+      });
+      this.raw.set(path, raw);
       return;
     }
-    const key = path.slice(this.s.c.planning.length + 1, -5);
+    if (!planPath(this.s.c.planning, path)) return;
+    const key = path.slice(this.s.c.planning.length + 1, -3);
     if (key.startsWith("weeks/") || key.startsWith("events/"))
       weekStart(key.slice(-8));
-    if (raw !== null && raw === this.raw.get(key)) return;
+    if (raw !== null && raw === this.raw.get(path)) return;
     this.index = undefined;
     this.revision++;
     if (raw === null) {
-      this.raw.delete(key);
+      this.raw.delete(path);
       if (key.startsWith("events/")) this.events.delete(key.slice(7));
       if (key.startsWith("weeks/")) this.weeks.delete(key.slice(6));
-      if (key === "areas") this.legacyAreas = [];
       if (key.startsWith("tasks/")) this.details.delete(key.slice(6));
       return;
     }
-    const d = JSON.parse(raw) as {
+    const d = readPlanningNote(raw) as {
       schema: number;
       events: Result[];
-      areas: Area[];
       tasks: Details;
     };
     check(d.schema === 1, "Unsupported planning schema");
-    if (key === "areas") {
-      validateAreas(d.areas);
-      // Older files may still contain the removed group field.
-      this.legacyAreas = ("migratedToNotes" in d ? [] : d.areas).map(
-        (area: Area & { group?: string }) => {
-          const current = { ...area };
-          delete current.group;
-          return current;
-        },
-      );
-    }
     if (key.startsWith("tasks/")) {
+      check(record(d.tasks), "Invalid task detail map");
       for (const [id, v] of Object.entries(d.tasks)) {
         validateDetail(v);
         check(safe(id) && (!v.area || safe(v.area)));
@@ -504,15 +498,20 @@ export class Planning {
       this.details.set(key.slice(6), d.tasks);
     }
     if (key.startsWith("weeks/")) {
-      const plan = JSON.parse(raw) as Plan;
+      const plan = d as unknown as Plan;
       check(
         plan.week === key.slice(6) &&
-          plan.deferred &&
-          plan.skipped &&
+          record(plan.deferred) &&
+          record(plan.skipped) &&
+          Array.isArray(plan.items) &&
           Array.isArray(plan.changes),
       );
       check(
-        !plan.closed || (plan.report && Array.isArray(plan.report.results)),
+        !plan.closed ||
+          (typeof plan.closed === "string" &&
+            plan.report &&
+            Array.isArray(plan.report.results) &&
+            plan.report.results.every(validResult)),
         "Invalid frozen report",
       );
       check(
@@ -533,6 +532,10 @@ export class Planning {
       this.weeks.set(plan.week, plan);
     }
     if (key.startsWith("events/")) {
+      check(
+        Array.isArray(d.events) && d.events.every(validResult),
+        "Invalid completion history",
+      );
       unique(d.events.map((e) => e.id));
       for (const e of d.events)
         check(
@@ -543,17 +546,18 @@ export class Planning {
         );
       this.events.set(key.slice(7), d.events);
     }
-    this.raw.set(key, raw);
+    this.raw.set(path, raw);
   }
   write(key: string, data: object): Write {
     const path = this.path(key);
     if (key.startsWith("weeks/") || key.startsWith("events/"))
       weekStart(key.slice(-8));
     check(!this.s.errors.has(path) && this.matches(path), "Check " + path);
+    const before = this.raw.get(path) ?? null;
     return {
       path,
-      before: this.raw.get(key) ?? null,
-      after: JSON.stringify({ schema: 1, ...data }, null, 2) + "\n",
+      before,
+      after: planningNote(this, key, data, before),
     };
   }
   async saveAreas(areas: Area[]) {
@@ -565,8 +569,7 @@ export class Planning {
       "Resolve Area file errors first",
     );
     const writes: Write[] = [],
-      reserved = new Set<string>(),
-      destinations = new Map<string, string>();
+      reserved = new Set<string>();
     for (const [order, a] of areas.entries()) {
       const stem =
         a.name
@@ -580,7 +583,6 @@ export class Planning {
           path = path.slice(0, -3) + "-" + a.id + ".md";
       }
       reserved.add(path.toLowerCase());
-      destinations.set(a.id, path);
       const before = this.raw.get(path) ?? null;
       const old = this.notes.get(path);
       if (
@@ -616,35 +618,9 @@ export class Planning {
           after: "",
           removeArea: true,
         });
-    if (this.needsAreaMigration) {
-      for (const p of this.s.projects) {
-        const path = p.area && destinations.get(p.area);
-        if (path)
-          writes.push({
-            path: p.path,
-            before: p.raw,
-            after: fields(p.raw, {
-              emos_area_link: JSON.stringify("[[" + path.slice(0, -3) + "]]"),
-            }),
-          });
-      }
-    }
-    if (this.legacyAreas.length)
-      writes.push(
-        this.write("areas", { areas: this.legacyAreas, migratedToNotes: true }),
-      );
-    if (this.areaOrder?.length) {
-      const path = this.s.c.areasFolder + "/index.json";
-      writes.push({
-        path,
-        before: this.raw.get(path)!,
-        after: JSON.stringify({ schema: 1, order: [] }),
-      });
-    }
     if (writes.length) await this.s.start({ operation: uid(), writes });
   }
   async copyAreasTo(folder: string) {
-    if (this.needsAreaMigration) await this.saveAreas(this.areas);
     const files = [...this.raw]
       .filter(([path]) => this.notes.has(path))
       .map(([path, content]) => ({
@@ -728,9 +704,9 @@ export class Planning {
       this.s.workItems.some((p) => p.area === id) ||
       [...this.raw].some(
         ([k, r]) =>
-          k !== "areas" &&
           !areaFilePath(this.s.c.areasFolder, k) &&
-          r.includes(JSON.stringify(id)),
+          (this.s.errors.has(k) ||
+            JSON.stringify(readPlanningNote(r)).includes(JSON.stringify(id))),
       )
     );
   }

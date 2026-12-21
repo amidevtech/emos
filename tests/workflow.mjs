@@ -1146,22 +1146,6 @@ assert.deepEqual(s.active.map(p=>[p.id,p.rank,p.q]),before)
 await s.plan.saveAreas(areas.map(a=>({...a,name:"New "+a.name})))
 assert.equal(s.plan.get(w).report.results.find(x=>x.area===areas[4].id).label,"Security Leader")
 })
-test("legacy areas migrate to separate files without changing IDs or order", async () => {
-  const { s, files } = setup();
-  const areas = [M.area("Security"), M.area("Delivery")];
-  const path = s.plan.path("areas");
-  files.set(path, JSON.stringify({
-    schema: 1,
-    areas: areas.map(a => ({ ...a, group: "Old group" })),
-  }));
-  const original = files.get(path);
-  await s.refresh(path);
-  assert.deepEqual(s.plan.areas, areas);
-  assert.equal(files.get(path), original);
-  await s.rebuild();
-  assert.deepEqual(s.plan.areas, areas);
-  for(const a of areas) assert.ok(files.get(defaults.areasFolder+"/"+a.name+".md").includes(a.id));
-});
 test("area folder copies preserve order and removed areas stay removed", async () => {
   const { s, files } = setup();
   const a = M.area("Security"), b = M.area("Delivery");
@@ -1300,18 +1284,6 @@ test("weekly Areas show Matrix order, overrides, empty roles and completed commi
   assert.equal(s.plan.weekGroups(w).find(g => g.id === leadership.id).planned.length, 1);
 });
 
-test("legacy Big Rock plans load and new selections omit the retired flag", async () => {
-  const {s,files} = setup(), p = await add(s), t = p.tasks[0], w = week(M.today());
-  const legacy = {...s.plan.get(w), schema: 1, items: [{projectId: p.id, taskId: t.id, areaAtSelection: "", day: "", at: M.stamp(), bigRock: true}]};
-  const path = s.plan.path("weeks/" + w), raw = JSON.stringify(legacy);
-  files.set(path, raw);
-  s.plan.ingest(path, raw);
-  assert.equal(s.plan.weekGroups(w).find(g => g.id === "").planned[0].t.id, t.id);
-  await s.plan.choose(p, t, w, {day: M.today()});
-  assert.equal(s.plan.get(w).items[0].day, M.today());
-  assert.equal(Object.hasOwn(s.plan.get(w).items[0], "bigRock"), false);
-});
-
 test("moving between planning lanes saves area and week together", async () => {
   const {s} = setup();
   const a = M.area("Delivery"), b = M.area("Operations");
@@ -1364,4 +1336,113 @@ test("Matrix reorders projects and legacy standalone tasks together", async () =
   await s.task(second, "Renamed", second.tasks[0], 0);
   await s.restore();
   assert.deepEqual(items(), ["First", "Project", "Renamed"]);
+});
+
+test("planning notes preserve user prose and survive reindexing", async () => {
+  const {s, files} = setup();
+  const p = await add(s, "Delivery"), t = p.tasks[0], day = M.today(), w = week(day);
+  await s.plan.choose(p, t, w, {day: ""});
+  const path = s.plan.path("weeks/" + w);
+  files.set(path, files.get(path) + "\n## Meeting notes\n\nAsk about coverage.\n");
+  await s.refresh(path);
+  await s.plan.choose(p, t, w, {day});
+  const content = files.get(path);
+  assert.match(content, /## Planned tasks/);
+  assert.ok(content.includes(day + " · Unassigned · [["));
+  assert.ok(content.includes("#^emos-" + t.id));
+  assert.ok(content.endsWith("Ask about coverage.\n"));
+  await s.plan.setDetail(p, t, {owner: "Alex", reason: "Coverage", follow: day, contacts: [day]});
+  const details = files.get(s.plan.path("tasks/" + p.id));
+  assert.match(details, /- Owner: Alex/);
+  assert.ok(details.includes("- Contacts: " + day));
+  await s.task(p, t.title, t, 5);
+  assert.match(files.get(s.plan.path("events/" + w)), / · Completed · /);
+  await s.plan.save({...s.plan.get(w), closed: M.stamp(), report: {results: s.plan.results(day, day)}});
+  assert.match(files.get(path), /## Weekly review/);
+  s.plan = new M.Planning(s);
+  for (const path of files.keys()) if (s.plan.matches(path)) await s.refresh(path);
+  assert.equal(s.plan.get(w).report.results[0].task, t.id);
+  assert.equal(s.plan.get(w).items[0].day, day);
+  assert.equal(s.plan.detail(p, t).owner, "Alex");
+  assert.equal(s.plan.results(day, day)[0].task, t.id);
+});
+
+test("edited generated Markdown is retained once, including across restart", async () => {
+  const {s, files} = setup(), p = await add(s), w = "2026-W52", t = p.tasks[0];
+  await s.plan.choose(p, t, w, {day: ""});
+  const path = s.plan.path("weeks/" + w);
+  files.set(path, files.get(path).replace("## Planned tasks", "## Planned tasks\n\nCall Alex first."));
+  s.plan = new M.Planning(s);
+  await s.refresh(path);
+  await s.plan.choose(p, t, w, {day: "2026-12-22"});
+  await s.plan.choose(p, t, w, {day: "2026-12-23"});
+  const text = files.get(path);
+  assert.match(text, /## Previous planning text[\s\S]*Call Alex first/);
+  assert.equal(text.match(/Call Alex first/g).length, 1);
+  assert.equal(s.plan.get(w).items[0].day, "2026-12-23");
+});
+
+test("stale review cannot remove a newer commitment or freeze missing history", async () => {
+  const {s, files} = setup(), p = await add(s), w = "2026-W52";
+  const path = s.plan.path("weeks/" + w);
+  await s.plan.choose(p, p.tasks[0], w, {day: ""});
+  const original = files.get(path), snapshot = s.plan.get(w);
+  await s.plan.choose(p, p.tasks[1], w, {day: ""});
+  const latest = files.get(path);
+  await assert.rejects(s.plan.save({...snapshot, closed: M.stamp(), report: {results: []}}, original), /Week changed/);
+  assert.equal(files.get(path), latest);
+  const eventPath = s.plan.path("events/" + w);
+  files.set(eventPath, "---\nemos_type: planning\nschema: 1\nevents: {}\n---\n");
+  await s.refresh(eventPath);
+  await assert.rejects(s.plan.save({...s.plan.get(w), closed: M.stamp(), report: {results: []}}, latest), /history errors/);
+  assert.equal(files.get(path), latest);
+});
+
+test("a fresh store rebuilds the planning context from Markdown alone", async () => {
+  const {s, files} = setup();
+  const role = M.area("Delivery");
+  await s.plan.saveAreas([role]);
+  const p = await add(s, "Handover", 1, ["Confirm coverage", "Write notes"]);
+  await s.plan.assign([p], role.id);
+  let project = s.active[0];
+  await s.task(project, project.tasks[0].title, project.tasks[0], 1);
+  project = s.active[0];
+  const [waiting, finished] = project.tasks;
+  const day = M.today(), w = week(day);
+  await s.plan.setDetail(project, waiting, {owner: "[[Alex]]", reason: "Coverage", follow: day, contacts: [day]});
+  await s.plan.choose(project, waiting, w, {day});
+  await s.task(project, finished.title, finished, 5);
+  const {s: cold, files: vaultNotes} = setup();
+  for (const [path, content] of files)
+    if (path.endsWith(".md")) vaultNotes.set(path, content);
+  cold.vault.getFiles = () => [...vaultNotes.keys()].map(path => Object.assign(new M.TFile(), {path, extension: "md"}));
+  cold.vault.getFolderByPath = path => path === defaults.projects ? {children: cold.vault.getFiles().filter(f => f.path.startsWith(path + "/"))} : null;
+  await cold.rebuild();
+  assert.equal(cold.errors.size, 0);
+  const restored = cold.active[0];
+  assert.equal(restored.id, project.id);
+  assert.equal(restored.q, 1);
+  assert.equal(restored.rank, project.rank);
+  const [t, done] = restored.tasks;
+  assert.equal(t.id, waiting.id);
+  assert.equal(cold.plan.get(w).items[0].day, day);
+  assert.equal(cold.plan.weekGroups(w).find(g => g.name === "Delivery").planned[0].t.id, t.id);
+  assert.equal(cold.columnFor(t).name, "Delegated");
+  assert.ok(cold.plan.due(restored, t));
+  assert.deepEqual(cold.plan.detail(restored, t), {owner: "[[Alex]]", reason: "Coverage", follow: day, contacts: [day]});
+  assert.equal(done.done, true);
+  assert.equal(cold.plan.results(day, day)[0].task, done.id);
+});
+
+test("rebuilding and saving Planning ignores old JSON files", async () => {
+  const {s, files} = setup(), w = "2026-W52";
+  const old = [defaults.planning + "/weeks/" + w + ".json", defaults.planning + "/areas.json", defaults.areasFolder + "/index.json"];
+  for (const path of old) files.set(path, "unused");
+  s.vault.getFiles = () => [...files.keys()].map(path => ({path}));
+  await s.rebuild();
+  assert.equal(s.errors.size, 0);
+  assert.equal(files.has(s.plan.path("weeks/" + w)), false);
+  await s.plan.save(s.plan.get(w));
+  assert.match(files.get(s.plan.path("weeks/" + w)), /## Planned tasks/);
+  for (const path of old) assert.equal(files.get(path), "unused");
 });

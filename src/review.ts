@@ -15,6 +15,7 @@ export function review(
   plan: Plan,
   filter = "",
 ) {
+  const original = s.plan.raw.get(s.plan.path("weeks/" + plan.week)) ?? null;
   const r = plan.report ?? report(s.plan, start);
   el.createEl("h3", { text: plan.closed ? "Closed week" : "Week review" });
   if (plan.closed) {
@@ -74,10 +75,13 @@ export function review(
           () =>
             s.action(async () => {
               if (await ask(s.app, "Remove this missing task from the week?"))
-                await s.plan.save({
-                  ...plan,
-                  items: plan.items.filter((i) => i.taskId !== item.taskId),
-                });
+                await s.plan.save(
+                  {
+                    ...plan,
+                    items: plan.items.filter((i) => i.taskId !== item.taskId),
+                  },
+                  original,
+                );
             }),
         );
     }
@@ -95,7 +99,10 @@ export function review(
           "Move or remove unfinished tasks first",
         );
         if (await ask(s.app, "Close " + week(start) + "?"))
-          await s.plan.save({ ...plan, closed: stamp(), report: r });
+          await s.plan.save(
+            { ...plan, closed: stamp(), report: report(s.plan, start) },
+            original,
+          );
       }),
     );
   }

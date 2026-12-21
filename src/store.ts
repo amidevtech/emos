@@ -389,7 +389,7 @@ export class Store extends Repository {
     this.errors.clear();
     await this.refresh(this.c.inbox);
     const dir = this.vault.getFolderByPath(this.c.projects);
-    const paths: string[] = [this.plan.path("areas")];
+    const paths: string[] = [];
     const walk = (folder: TFolder) => {
       for (const f of folder.children)
         if (f instanceof TFolder) walk(f);
@@ -412,12 +412,6 @@ export class Store extends Repository {
         changed = true;
     if (changed) await this.save();
     this.ready = true;
-    if (
-      !this.data.pending &&
-      !this.orphanMarkers.length &&
-      this.plan.needsAreaMigration
-    )
-      await this.plan.saveAreas(this.plan.areas);
     await this.organize();
     this.emit();
   }

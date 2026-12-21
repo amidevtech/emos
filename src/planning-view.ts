@@ -2,7 +2,7 @@ import { drop } from "./drag";
 import { review } from "./review";
 import { field } from "./areas";
 import type { Store } from "./store";
-import { ask, btn, dialog, submit } from "./forms";
+import { ask, btn, dialog, open, submit } from "./forms";
 import { week } from "./model";
 import { today, monday, shift } from "./planning";
 import { taskList } from "./planning-tasks";
@@ -44,6 +44,13 @@ export function planningView(
         state.day = n ? shift(start, n) : monday(today());
         draw();
       });
+  btn(bar, "Open week plan note", () =>
+    s.action(async () => {
+      const path = s.plan.path("weeks/" + w);
+      if (!s.file(path)) await s.plan.save(s.plan.get(w));
+      open(s, path);
+    }),
+  );
   btn(bar, "Matrix ↗", () => go(1));
   for (const key of s.data.uncertain ?? []) {
     const [pid, tid] = key.split(":");
