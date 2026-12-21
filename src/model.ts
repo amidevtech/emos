@@ -122,6 +122,8 @@ export type Task = {
   line: number;
 };
 export type Project = {
+  single?: boolean;
+  completed?: string;
   id: string;
   path: string;
   raw: string;
@@ -130,6 +132,7 @@ export type Project = {
   q: number;
   rank: number;
   created?: string;
+  area?: string;
   closed: boolean;
   tasks: Task[];
   first: number;
@@ -224,6 +227,8 @@ export function parse(
   check(
     typeof id === "string" &&
       /^[\w-]+$/.test(id) &&
+      (f.emos_area == null ||
+        (typeof f.emos_area === "string" && /^[\w-]+$/.test(f.emos_area))) &&
       (f.emos_schema === 1 || f.emos_schema === 2) &&
       /^q[1-4]$/.test(String(f.emos_quadrant)) &&
       typeof rank === "number" &&
@@ -289,6 +294,7 @@ export function parse(
       typeof f.emos_created === "string"
         ? f.emos_created.slice(0, 10)
         : undefined,
+    area: typeof f.emos_area === "string" ? f.emos_area : "",
     closed: f.emos_state === "done",
     first,
     last,
@@ -307,7 +313,11 @@ export function fields(raw: string, changes: Record<string, string | null>) {
       const stop = lines.indexOf("---", 1);
       const i = lines.findIndex((l, n) => n < stop && l.startsWith(key + ":"));
       check(
-        stop > 0 && (i > 0 || key === "emos_closed"),
+        stop > 0 &&
+          (i > 0 ||
+            key === "emos_closed" ||
+            key === "emos_area" ||
+            key === "emos_area_link"),
         "Check the YAML properties",
       );
       if (i < 0) {
@@ -438,4 +448,40 @@ export function justFinished(old: Project, p: Project) {
         p.tasks.some((x) => (t.id ? x.id === t.id : x.title === t.title)),
     )
   );
+}
+export function noteRange(lines: string[]) {
+  const view = visible(lines);
+  const headings = view.flatMap((l, i) =>
+    /^## (Notes|Notatka)\s*$/.test(l) ? [i] : [],
+  );
+  check(
+    headings.length === 1,
+    "Check project file: expected one ## Notes or ## Notatka before Tasks",
+  );
+  const first = headings[0]!;
+  let last = first + 1;
+  while (
+    last < lines.length &&
+    !/^#{1,2}\s/.test(view[last]!) &&
+    view[last] !== start
+  )
+    last++;
+  check(
+    first < view.indexOf(start) && last <= view.indexOf(start),
+    "Check Notes and Tasks order",
+  );
+  return { first, last };
+}
+export function projectNote(raw: string, date: string, text: string) {
+  return linesOf(raw, (lines) => {
+    const { first, last } = noteRange(lines);
+    const part = lines.slice(first, last);
+    check(
+      visible(part).filter((x) => x.trim() === "### " + date).length < 2,
+      "Duplicate date in Notes",
+    );
+    part[0] = weeklyHeading;
+    insertDay(part, date, weeklyBullet(text));
+    lines.splice(first + 1, last - first - 1, ...part.slice(1));
+  });
 }

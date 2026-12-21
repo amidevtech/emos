@@ -20,16 +20,62 @@ export function btn(
   b.onclick = click;
   return b;
 }
+export function caption(control: HTMLElement, text: string) {
+  const label = control.ownerDocument.createElement("label");
+  label.className = "emos-field";
+  control.before(label);
+  const name = label.createSpan({ text });
+  label.append(control);
+  return name;
+}
 export function select(el: HTMLElement, items: string[], value = 0) {
   const s = el.createEl("select");
   items.forEach((text, i) => s.createEl("option", { text, value: String(i) }));
   s.selectedIndex = value;
   return s;
 }
+// Dialog submissions can replace the original DOM nodes before the modal closes.
+function returnFocus() {
+  const active = activeDocument.activeElement as HTMLElement | null;
+  const root = active?.closest<HTMLElement>(
+    ".emos-root, .emos-detail, .emos-editor-nav",
+  );
+  if (!active || !root) return;
+  const card = active.closest<HTMLElement>(
+    "[data-emos-id],[data-emos-entry],[data-emos-task]",
+  );
+  const attribute = ["data-emos-id", "data-emos-entry", "data-emos-task"].find(
+    (name) => card?.hasAttribute(name),
+  );
+  const key = attribute && card?.getAttribute(attribute);
+  const controls = "button, input, select";
+  const index = Array.from((card ?? root).querySelectorAll(controls)).indexOf(
+    active,
+  );
+  return () => {
+    const doc = root.ownerDocument;
+    if (
+      !root.isConnected ||
+      doc.querySelector(".modal-container") ||
+      (doc.activeElement !== doc.body && doc.activeElement !== root)
+    )
+      return;
+    if (active.isConnected) return active.focus();
+    const target = key
+      ? root.querySelector("[" + attribute + '="' + key + '"]')
+      : root;
+    const control =
+      target?.querySelectorAll<HTMLElement>(controls)[index] ??
+      root.querySelector<HTMLElement>("[aria-current=page], button");
+    control?.focus();
+  };
+}
 export function dialog(app: App, title: string) {
+  const restore = returnFocus();
   const m = new Modal(app);
   m.setTitle(title);
   m.contentEl.addClass("emos-form");
+  if (restore) m.onClose = () => window.requestAnimationFrame(restore);
   m.open();
   return m;
 }
@@ -59,6 +105,10 @@ export function submit(
     },
     "mod-cta",
   );
+  m.scope.register(["Mod"], "Enter", (ev) => {
+    if (!ev.repeat && !ev.isComposing) b.click();
+    return false;
+  });
   return b;
 }
 export function ask(app: App, question: string) {
@@ -88,14 +138,14 @@ export function closing(s: Store, p: Project) {
     btn(m.contentEl, "Show tasks", () => {
       m.close();
       s.inspect(p);
-    });
+    }).focus();
     return;
   }
   if (complete(p) && !p.closed)
     m.contentEl.createDiv({
       text: "All tasks complete (" + p.tasks.length + ").",
     });
-  submit(m, s, p.closed ? "Reopen" : "Close project", () => s.close(p));
+  submit(m, s, p.closed ? "Reopen" : "Close project", () => s.close(p)).focus();
   btn(m.contentEl, "Later", () => m.close());
 }
 export function open(s: Store, path: string) {
@@ -107,8 +157,14 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
   const m = dialog(s.app, p.title);
   const input = m.contentEl.createEl("input", { placeholder: "Task title" });
   input.value = t?.title ?? "";
-  input.ariaLabel = "Task title";
+  caption(input, "Task title");
   const columns = s.columns;
+  const taskArea = t && s.plan.detail(p, t).area;
+  const selectedArea = taskArea === null ? ":unassigned" : taskArea || "";
+  const override =
+    t?.id && s.plan.areas.length
+      ? areaSelect(s, m.contentEl, selectedArea, false, true)
+      : null;
   const stage = t
     ? select(
         m.contentEl,
@@ -116,15 +172,25 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
         columns.indexOf(s.columnFor(t)),
       )
     : null;
-  if (stage) stage.ariaLabel = "Task status";
+  if (stage) caption(stage, "Task status");
   const b = submit(
     m,
     s,
     t ? (t.id ? "Save" : "Assign ID and save") : "Add to TODO",
-    () => s.task(p, input.value, t, columns[stage?.selectedIndex ?? 0]!.id),
+    async () => {
+      if (t && override && override.value !== selectedArea)
+        await s.plan.setDetail(p, t, {
+          ...s.plan.detail(p, t),
+          area: override.value === ":unassigned" ? null : override.value,
+        });
+      await s.task(p, input.value, t, columns[stage?.selectedIndex ?? 0]!.id);
+    },
   );
   input.onkeydown = (e) => {
-    if (e.key === "Enter") b.click();
+    if (e.key === "Enter" && !e.isComposing && !e.defaultPrevented) {
+      e.preventDefault();
+      if (!e.repeat) b.click();
+    }
   };
   input.focus();
 }
@@ -144,9 +210,16 @@ export function route(
         : "Send to matrix",
   );
   const el = m.contentEl;
-  el.createDiv({ cls: "emos-text", text: e.text });
+  const source = el.createDiv("emos-source");
+  source.createEl("small", { text: "Inbox entry" });
+  source.createDiv({ cls: "emos-text", text: e.text });
   const log = outline(e.text);
-  const projectList = s.active;
+  let projectList = s.active;
+  const dest = kind === "add" ? select(el, ["Task", "Note"]) : null;
+  const search = dest
+    ? el.createEl("input", { type: "search", placeholder: "Find project" })
+    : null;
+  const area = kind === "new" && s.plan.areas.length ? areaSelect(s, el) : null;
   const actions =
     kind === "new"
       ? select(el, ["Task", "Project"], log.kind === "project" ? 1 : 0)
@@ -160,16 +233,34 @@ export function route(
       : groups,
     q < 0 ? 0 : q,
   );
-  title.ariaLabel = "Title";
-  choice.ariaLabel = kind === "add" ? "Project" : "Quadrant";
-  if (actions) actions.ariaLabel = "Entry type";
+  if (search)
+    search.oninput = () => {
+      projectList = s.active.filter((p) =>
+        p.title.toLowerCase().includes(search.value.toLowerCase()),
+      );
+      choice.empty();
+      for (const p of projectList)
+        choice.createEl("option", { text: p.title + " · " + p.id.slice(0, 6) });
+    };
+  if (dest) caption(dest, "Add as");
+  if (search) caption(search, "Find a project");
+  if (actions) caption(actions, "Create as");
+  if (area && actions) {
+    const pair = el.createDiv("emos-pair");
+    area.parentElement!.before(pair);
+    pair.append(area.parentElement!, actions.parentElement!);
+  }
+  const titleLabel = caption(title, "Task title");
+  if (kind !== "week")
+    caption(choice, kind === "add" ? "Destination project" : "Matrix quadrant");
+  else el.createEl("small", { text: "Destination note" });
   const tasks = el.createEl("textarea", {
     placeholder: "Initial tasks, one per line (optional)",
   });
   tasks.value = log.tasks
     .map((t) => (t.done ? "[x] " : "") + t.title)
     .join("\n");
-  tasks.ariaLabel = "Project tasks";
+  caption(tasks, "Project tasks");
   const help = el.createEl("small", {
     text: "One task per line. Use [X] for completed tasks. Other lines stay in the project notes.",
   });
@@ -177,24 +268,40 @@ export function route(
     const active =
       actions?.selectedIndex === 1 ||
       (kind === "add" && log.kind === "project");
-    tasks.toggle(active);
+    titleLabel.textContent = actions?.selectedIndex
+      ? "Project title"
+      : "Task title";
+    if (dest?.selectedIndex) {
+      tasks.parentElement!.hide();
+      help.hide();
+      title.parentElement!.hide();
+      return;
+    }
+    tasks.parentElement!.toggle(active);
     help.toggle(active);
-    title.toggle(kind !== "week" && !(kind === "add" && active));
+    title.parentElement!.toggle(kind !== "week" && !(kind === "add" && active));
   };
   refresh();
+  if (dest) dest.onchange = refresh;
   if (actions) actions.onchange = refresh;
   if (kind === "week") {
     title.hide();
     choice.hide();
     el.createEl("strong", { text: s.c.weeks + "/" + week(e.at) + ".md" });
   }
-  submit(m, s, "Move", async () => {
+  const move = submit(m, s, "Move", async () => {
     const target =
       kind === "add" ? projectList[choice.selectedIndex] : undefined;
     check(kind !== "add" || target, "Select a project");
     await s.route(
       e,
-      actions ? (actions.selectedIndex ? "project" : "single") : kind,
+      actions
+        ? actions.selectedIndex
+          ? "project"
+          : "single"
+        : dest?.selectedIndex
+          ? "note"
+          : kind,
       title.value.trim(),
       choice.selectedIndex,
       tasks.value
@@ -202,7 +309,45 @@ export function route(
         .map((x) => x.trim())
         .filter(Boolean),
       target,
+      area?.value,
     );
     if (after) window.requestAnimationFrame(after);
   });
+  if (kind === "week") move.focus();
+  else if (kind === "add") choice.focus();
+  else {
+    title.onkeydown = (ev) => {
+      if (ev.key !== "Enter" || ev.isComposing || ev.defaultPrevented) return;
+      ev.preventDefault();
+      if (!ev.repeat) move.click();
+    };
+    title.focus();
+  }
+}
+export function areaSelect(
+  s: Store,
+  el: HTMLElement,
+  id = "",
+  all = false,
+  inherit = false,
+) {
+  const v = el.createEl("select");
+  if (!all) caption(v, inherit ? "Task area" : "Area");
+  else v.ariaLabel = "Area";
+  if (all) v.createEl("option", { value: "*", text: "All areas" });
+  v.createEl("option", {
+    value: "",
+    text: inherit ? "Inherit project area" : "Unassigned",
+  });
+  if (inherit)
+    v.createEl("option", { value: ":unassigned", text: "Unassigned" });
+  const ids = s.plan.areas
+    .filter((a) => all || !a.archived || a.id === id)
+    .map((a) => a.id);
+  if (id && id !== "*" && id !== ":unassigned" && !ids.includes(id))
+    ids.push(id);
+  for (const value of ids)
+    v.createEl("option", { value, text: s.plan.label(value) });
+  v.value = id;
+  return v;
 }

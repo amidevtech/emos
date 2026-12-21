@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export { MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -21,7 +21,7 @@ const result = await build({
         }));
         b.onLoad({ filter: /.*/, namespace: "mock" }, () => ({
           contents:
-            'export class Modal{};export class TFile{};export class TFolder{};export class MarkdownView{};export class Notice{};export const normalizePath=x=>x;export const parseYaml=s=>Object.fromEntries(s.split("\\n").map(line=>{const [key,...v]=line.split(": ");const raw=v.join(": ").trim();try{return [key,JSON.parse(raw)]}catch{return [key,raw]}}))',
+            'export const stringifyYaml=o=>Object.entries(o).map(([k,v])=>k+": "+JSON.stringify(v)).join("\\n");export class Modal{};export class TFile{};export class TFolder{};export class MarkdownView{};export class Notice{};export const normalizePath=x=>x;export const parseYaml=s=>Object.fromEntries(s.split("\\n").map(line=>{const [key,...v]=line.split(": ");const raw=v.join(": ").trim();try{return [key,JSON.parse(raw)]}catch{return [key,raw]}}))',
         }));
       },
     },
@@ -49,6 +49,7 @@ function setup() {
     {
       vault,
       fileManager: {
+        trashFile: file => files.delete(file.path),
         renameFile: (file, to) => {
           assert(!files.has(to));
           files.set(to, files.get(file.path));
@@ -154,8 +155,10 @@ test("new single task and append from Inbox", async () => {
   const { s } = setup();
   await s.capture("Zamówić toner");
   await s.route(s.items[0], "single", "Zamówić toner", 2, []);
+  assert.equal(s.active.length,0);
+  assert.equal(s.workItems[0].q,2);
+  await s.convertTask(s.workItems[0]);
   const p = s.active[0];
-  assert.equal(p.tasks.length, 1);
   await s.capture("Opłacić\nOpis");
   await s.route(s.items[0], "add", "Opłacić", 0, [], p);
   assert.equal(s.active[0].tasks.length, 2);
@@ -275,9 +278,9 @@ test("interrupted transfer before destination creation survives restart", async 
   assert.equal(restarted.orphanMarkers.length, 0);
   await restarted.resume();
   await restarted.resume();
-  assert.equal(restarted.active.length, 1);
-  assert.equal(restarted.active[0].tasks.length, 1);
-  assert.equal(restarted.active[0].q, 2);
+  assert.equal(restarted.workItems.length, 1);
+  assert.equal(restarted.workItems[0].tasks.length, 1);
+  assert.equal(restarted.workItems[0].q, 2);
   assert.equal(restarted.items.length, 0);
   assert(!files.get(defaults.inbox).includes("emos:pending"));
 });
@@ -312,11 +315,11 @@ test("source edit after project creation keeps both versions", async () => {
   await assert.rejects(s.route(s.items[0], "single", "Idea", 1, []));
   assert(s.data.pending);
   assert(files.get(defaults.inbox).includes("Edit"));
-  assert.equal(s.projects.length, 1);
+  assert.equal(s.workItems.length, 1);
   await assert.rejects(s.resume());
   await s.discard();
   assert.equal(s.items[0].text, "Edit");
-  assert.equal(s.projects[0].title, "Idea");
+  assert.equal(s.workItems[0].title, "Idea");
 });
 test("weekly file renamed and edited before retry needs explicit confirmation", async () => {
   const { s, files } = setup();
@@ -422,7 +425,7 @@ test("three quick captures keep distinct IDs and concurrent duplicate decisions 
     [1, 2].map(() => s.run(() => s.route(e, "single", "Repeat", 0, []))),
   );
   assert.equal(results.filter((x) => x.status === "fulfilled").length, 1);
-  assert.equal(s.active.length, 1);
+  assert.equal(s.workItems.length, 1);
   assert.equal(s.items.length, 2);
 });
 
@@ -481,8 +484,8 @@ test("rapid log creates three entries in one write and routes each independently
   );
   await s.route(item, "single", M.outline(item.text).title, 2, []);
   assert.equal(s.items.length, 0);
-  assert.equal(s.active.length, 2);
-  assert.equal(s.active[1].tasks[0].title, "Approve invoices");
+  assert.equal(s.workItems.length, 2);
+  assert.equal(s.workItems[1].tasks[0].title, "Approve invoices");
 });
 test("rapid log preserves a nested weekly note and does not create tasks", async () => {
   const { s, files } = setup();
@@ -633,7 +636,7 @@ test("adjacent identical items have separate stable IDs across removal and resta
   await other.refresh(defaults.inbox);
   assert.equal(other.items[0].id, second.id);
   await s.route(s.items[0], "single", "A", 1, []);
-  assert.equal(s.active.length, 2);
+  assert.equal(s.workItems.length, 2);
   assert.equal(files.get(defaults.inbox), "");
 });
 test("legacy wrappers are backed up and removed once without changing original dates", async () => {
@@ -937,4 +940,394 @@ test("weekly groups old and new notes by day, including late arrivals", () => {
     result,
     "# 2026-W51\n\n## Inbox Brain Dump\n\n### 2026-12-17\n\n- Plain\n- Project\n  - Nested\n- Late\n\n### 2026-12-18\n\n- Next\n- Next 2\n\n## Other\nKeep me\n",
   );
+});
+
+test("keyboard commands leave editing, modifiers, IME and repeated writes alone", () => {
+  const panel = new EventTarget();
+  let editing = false;
+  panel.closest = () => (editing ? {} : null);
+  let moves = 0,
+    jumps = 0;
+  M.keys(panel, { "Shift+ArrowLeft": () => moves++, j: () => jumps++ });
+  const press = (key, props = {}) =>
+    panel.dispatchEvent(
+      Object.assign(new Event("keydown", { cancelable: true }), {
+        key,
+        ...props,
+      }),
+    );
+  for (const extra of [
+    { metaKey: true },
+    { ctrlKey: true },
+    { altKey: true },
+    { isComposing: true },
+  ])
+    assert.equal(press("ArrowLeft", { shiftKey: true, ...extra }), true);
+  editing = true;
+  assert.equal(press("j"), true);
+  editing = false;
+  assert.equal(press("ArrowLeft", { shiftKey: true }), false);
+  press("ArrowLeft", { shiftKey: true, repeat: true });
+  press("j");
+  press("j", { repeat: true });
+  assert.equal(moves, 1);
+  assert.equal(jumps, 2);
+});
+
+test("horizontal task navigation advances from a task, vertical navigation uses its project", () => {
+  let focused;
+  const control = (project = false) => ({
+    contains: () => false,
+    hasAttribute: () => project,
+    matches: () => true,
+    isConnected: true,
+    scrollIntoView() {},
+    focus() {
+      focused = this;
+    },
+  });
+  const topic = control(true),
+    nextTopic = control(true);
+  const first = control(),
+    second = control();
+  const row = {
+    contains: (node) => node === topic,
+    querySelectorAll: () => [topic, first, second],
+  };
+  const active = { closest: () => row };
+  first.contains = (node) => node === active;
+  const doc = { activeElement: active };
+  row.ownerDocument = doc;
+  M.moveFocus(row, ".emos-topic,.emos-task", 1);
+  assert.equal(focused, second);
+  M.moveFocus(
+    { ownerDocument: doc, querySelectorAll: () => [topic, nextTopic] },
+    "[data-emos-id]",
+    1,
+  );
+  assert.equal(focused, nextTopic);
+});
+test("areas keep stable IDs and overrides",async()=>{
+const {s}=setup(),p=await add(s)
+const a=Array.from({length:50},(_,i)=>M.area("Role "+i))
+await s.plan.saveAreas(a)
+await assert.rejects(s.plan.saveAreas([...a,M.area(" role 1 ")]))
+await s.plan.assign([p],a[1].id)
+const next=s.active[0]
+await s.plan.setDetail(next,next.tasks[0],{area:a[2].id})
+assert.equal(s.plan.effective(next,next.tasks[0]),a[2].id)
+assert.equal(s.plan.effective(next,next.tasks[1]),a[1].id)
+})
+test("planning move recovers destination before previous week removal",async()=>{
+const {s,files}=setup(),p=await add(s),t=p.tasks[0],item={day:""}
+await s.plan.choose(p,t,"2026-W53",item)
+const path=s.plan.path("weeks/2026-W53"),raw=files.get(path)
+files.set(path,raw+" ")
+await assert.rejects(s.plan.choose(p,t,"2027-W01",item))
+assert.ok(files.has(s.plan.path("weeks/2027-W01")))
+files.set(path,raw)
+await s.resume();await s.resume()
+assert.equal(s.plan.find(t.id).length,1)
+assert.equal(s.plan.get("2026-W53").changes.length,1)
+})
+test("completion snapshots",async()=>{
+const {s}=setup(),p=await add(s),t=p.tasks[0],d=M.today()
+await s.plan.choose(p,t,week(d),{day:""})
+await s.task(p,t.title,t,5);await s.refresh(p.path)
+assert.equal(s.plan.results(d,d)[0].task,t.id)
+await s.task(s.active[0],t.title,s.active[0].tasks[0],0)
+assert.equal(s.plan.results(d,d).length,0)
+})
+test("planning a day never changes status or rank",async()=>{
+const {s}=setup(),p=await add(s),t=p.tasks[0]
+await assert.rejects(s.plan.choose(p,t,"2027-W01",{day:"2027-01-01"}))
+await s.plan.choose(p,t,"2026-W53",{day:"2027-01-01"})
+assert.equal(s.active[0].raw,p.raw)
+})
+test("project notes group by capture day outside task markers",async()=>{
+const {s}=setup();await add(s)
+for(const text of ["First [[link]]","- [ ] second"]){
+await s.capture(text);await s.route(s.items[0],"note","",0,[],s.active[0])
+}
+const p=s.active[0]
+assert.equal(p.tasks.length,2)
+assert.equal(p.raw.split("### ").length,2)
+assert.match(p.raw,/First \[\[link\]\]\n- \[ \] second/)
+assert.equal(s.items.length,0)
+assert.throws(()=>M.projectNote(p.raw.replace("## Notes","## Notes\n## Notatka"),M.today(),"x"))
+})
+test("delegation follows column identity and completion silences reminders",async()=>{
+const {s}=setup(),p=await add(s)
+await s.task(p,"A",p.tasks[0],1)
+s.data.config={...defaults,columns:defaults.columns.map(x=>({...x,name:"Stage "+x.id}))}
+const next=s.active[0],t=next.tasks[0]
+await s.plan.setDetail(next,t,{owner:"[[Ola]]",follow:M.today()})
+assert.ok(s.plan.due(next,t))
+await s.task(next,"A",t,5)
+assert.equal(s.plan.detail(next,t).follow,"")
+})
+test("calendar is local and validates dates, times and URLs",async()=>{
+const {s}=setup(),p=await add(s)
+await s.task(p,"A",p.tasks[0],2)
+const next=s.active[0],t=next.tasks[0],d={booking:M.today(),start:"11:00",end:"12:00"}
+for(const v of [{end:"09:00"},{url:"javascript:alert(1)"},{booking:"2027-02-29"}])await assert.rejects(s.plan.setDetail(next,t,{...d,...v}))
+await s.plan.setDetail(next,t,d)
+assert.equal(s.plan.booking(next,t),M.today())
+})
+test("closed review preserves completion after reopen",async()=>{
+const {s}=setup(),p=await add(s),t=p.tasks[0],day=M.monday(M.today()),w=week(day)
+await s.task(p,t.title,t,5)
+const report=M.report(s.plan,day)
+await s.plan.save({...s.plan.get(w),closed:M.stamp(),report})
+await s.task(s.active[0],t.title,s.active[0].tasks[0],0)
+assert.equal(s.plan.get(w).report.results.length,1)
+await assert.rejects(s.plan.save(s.plan.get(w)))
+})
+test("planning restart on a vault copy, confirming offline completion and rebuilding without local data", async()=>{
+const {s,files}=setup(),p=await add(s),t=p.tasks[0],w=week(M.today())
+await s.plan.saveAreas(M.template())
+await s.plan.choose(p,t,w,{day:M.today()})
+const copy=new Map(files)
+const file=Object.assign(new M.TFile(),{path:p.path,extension:"md",name:"project.md"})
+s.vault.getFolderByPath=path=>path===defaults.projects?{children:[file]}:null
+s.vault.getFiles=()=>Array.from(files.keys(),path=>({path}))
+s.organize=async()=>{}
+await s.rebuild()
+assert.deepEqual(files,copy)
+assert.equal(s.plan.areas.length,8)
+assert.equal(s.plan.get(w).items[0].taskId,t.id)
+files.set(p.path,p.raw.replace("- [ ]","- [x]"))
+await s.rebuild()
+assert.equal(s.data.uncertain.length,1)
+assert.equal(s.plan.events.size,0)
+const next=s.active[0]
+await s.confirmDate(next,next.tasks[0],M.today())
+assert.equal(s.data.uncertain.length,0)
+delete s.data.observed
+await s.rebuild()
+assert.equal(s.plan.results(M.today(),M.today()).length,1)
+assert.equal(s.data.uncertain.length,0)
+})
+test("completion event failure is recoverable after checkbox write",async()=>{
+const {s,files}=setup(),p=await add(s),t=p.tasks[0],create=s.vault.create
+s.vault.create=(path,v)=>{if(path.includes("/events/"))throw Error("disk");create(path,v)}
+await assert.rejects(s.task(p,t.title,t,5))
+assert.ok(files.get(p.path).includes("[x]"))
+s.vault.create=create
+await s.resume();await s.resume()
+assert.equal(s.plan.results(M.today(),M.today()).length,1)
+})
+test("ISO week boundaries",()=>{
+assert.equal(M.weekStart("2026-W53"),"2026-12-28")
+assert.throws(()=>M.weekStart("2027-W53"))
+})
+test("weekly portfolio preserves Matrix order, counts unplanned tasks and freezes review",async()=>{
+const {s,files}=setup()
+const areas=M.template(),day=M.today(),start=M.monday(day),w=week(day)
+await s.plan.saveAreas(areas)
+for(let i=0;i<5;i++)await add(s,"FCM "+i,0)
+const sec=await add(s,"Security",1)
+await s.plan.assign(s.active.filter(p=>p.q===0),areas[0].id)
+await s.plan.assign([sec],areas[4].id)
+const before=s.active.map(p=>[p.id,p.rank,p.q])
+const project=s.active.find(p=>p.id===sec.id),t=project.tasks[0]
+await s.plan.choose(project,t,w,{day})
+const plan=s.plan.get(w)
+await s.plan.save({...plan,baseline:plan.items,skipped:{[areas[7].id]:"Conference"}})
+files.set(project.path,project.raw.replace("- [ ]","- [x]"))
+await s.refreshBatch([project.path])
+const first=s.active[0]
+await s.task(first,first.tasks[0].title,first.tasks[0],5)
+const report=M.report(s.plan,start)
+assert.equal(report.results.length,2)
+assert.equal(report.results.find(x=>x.area===areas[4].id).title,t.title)
+await s.plan.save({...s.plan.get(w),closed:M.stamp(),report})
+assert.deepEqual(s.active.map(p=>[p.id,p.rank,p.q]),before)
+await s.plan.saveAreas(areas.map(a=>({...a,name:"New "+a.name})))
+assert.equal(s.plan.get(w).report.results.find(x=>x.area===areas[4].id).label,"Security Leader")
+})
+test("legacy areas migrate to separate files without changing IDs or order", async () => {
+  const { s, files } = setup();
+  const areas = [M.area("Security"), M.area("Delivery")];
+  const path = s.plan.path("areas");
+  files.set(path, JSON.stringify({
+    schema: 1,
+    areas: areas.map(a => ({ ...a, group: "Old group" })),
+  }));
+  const original = files.get(path);
+  await s.refresh(path);
+  assert.deepEqual(s.plan.areas, areas);
+  assert.equal(files.get(path), original);
+  await s.rebuild();
+  assert.deepEqual(s.plan.areas, areas);
+  for(const a of areas) assert.ok(files.get(defaults.areasFolder+"/"+a.name+".md").includes(a.id));
+});
+test("area folder copies preserve order and removed areas stay removed", async () => {
+  const { s, files } = setup();
+  const a = M.area("Security"), b = M.area("Delivery");
+  await s.plan.saveAreas([a, b]);
+  assert.equal(s.plan.used(b.id), false);
+  await s.plan.saveAreas([a]);
+  assert.equal(files.has(defaults.areasFolder+"/Delivery.md"), false);
+  await s.plan.copyAreasTo("Work/Areas");
+  s.data.config = { ...s.c, areasFolder: "Work/Areas" };
+  s.vault.getFiles = () => [...files.keys()].map(path => ({ path }));
+  await s.rebuild();
+  assert.deepEqual(s.plan.areas, [a]);
+  assert.ok(files.has(defaults.areasFolder+"/Security.md"));
+});
+test("manual area note gets a stable ID and preserves project links on settings edits",async()=>{
+const {s,files}=setup(),path=defaults.areasFolder+"/Security.md",body="\n## Projects\n\n- [[Pen tests]]\n"
+files.set(path,"---\nemos_type: area\nowner: Ola\n---\n"+body)
+await s.refresh(path)
+const a=s.plan.areas[0]
+assert.equal(a.name,"Security")
+await s.plan.saveAreas([{...a,code:"SEC"}])
+assert.ok(files.get(path).endsWith(body))
+assert.match(files.get(path),/owner: .*Ola/)
+const p=await add(s)
+await s.plan.assign([p],a.id)
+assert.match(files.get(p.path),/\[\[EMOS\/Areas\/Security\]\]/)
+})
+test("project assignment synchronizes area notes and recovers interrupted writes",async()=>{
+const {s,files}=setup(),a=M.area("FCM"),b=M.area("Security")
+await s.plan.saveAreas([a,b])
+const p=await add(s,"Portal")
+const areaA="EMOS/Areas/FCM.md",areaB="EMOS/Areas/Security.md"
+const original=files.get(areaA)+"\n## Notes\nKeep this text\n"
+files.set(areaA,original);await s.refresh(areaA)
+await s.plan.assign([p],a.id)
+assert.match(files.get(areaA),/## Projects[\s\S]*\[\[EMOS\/Projects\/Portal\|Portal\]\]/)
+assert.match(files.get(areaA),/Keep this text/)
+const current=s.active[0],process=s.vault.process
+s.vault.process=(f,fn)=>{if(f.path===areaB)throw Error("disk");return process(f,fn)}
+await assert.rejects(s.plan.assign([current],b.id))
+assert.ok(s.data.pending)
+s.vault.process=process
+await s.resume();await s.resume()
+assert.doesNotMatch(files.get(areaA),/\[\[EMOS\/Projects\/Portal\|Portal\]\]/)
+assert.match(files.get(areaB),/\[\[EMOS\/Projects\/Portal\|Portal\]\]/)
+await s.plan.assign([s.active[0]],"")
+assert.doesNotMatch(files.get(areaB),/\[\[EMOS\/Projects\/Portal\|Portal\]\]/)
+})
+test("creating a project from inbox adds it to its area",async()=>{
+const {s,files}=setup(),a=M.area("FCM");await s.plan.saveAreas([a])
+await s.capture("New project")
+const e=s.items[0]
+await s.route(e,"project","New project",0,["Task"],undefined,a.id)
+assert.match(files.get("EMOS/Areas/FCM.md"),/\[\[EMOS\/Projects\/New project\|New project\]\]/)
+assert.equal(s.items.length,0)
+})
+
+test("standalone checkbox, weekly commitment and archive retain identity", async () => {
+  const {s,files} = setup();
+  await s.capture("Send invoice\nInvoice 22");
+  await s.route(s.items[0],"single","Send invoice",1,[]);
+  await s.capture("Call");
+  await s.route(s.items[0],"single","Call",2,[]);
+  const p = s.workItems.find(x=>x.title==="Send invoice"), t = p.tasks[0];
+  const day = M.today(), w = week(day);
+  await s.plan.choose(p,t,w,{day});
+  files.set(p.path,p.raw.replace("- [ ] Send invoice","- [x] Send invoice"));
+  await s.refresh(p.path);
+  assert.match(files.get(p.path), /## Completed[\s\S]*Send invoice ✅/);
+  const completed = s.workItems.find(x=>x.id===p.id);
+  await s.task(completed,t.title,completed.tasks[0],0);
+  assert.match(files.get(p.path),/- \[ \] Send invoice #emos/);
+  const reopened = s.workItems.find(x=>x.id===p.id);
+  await s.task(reopened,t.title,reopened.tasks[0],5);
+  await s.archiveTasks();
+  await s.archiveTasks();
+  const archived = s.workItems.find(x=>x.id===p.id);
+  assert.equal(archived.path, defaults.projects+"/Completed/Tasks/"+day.slice(0,7)+".md");
+  assert.equal(archived.note,"Invoice 22");
+  assert.equal(archived.tasks[0].id,s.plan.get(w).items[0].taskId);
+  assert.equal(s.projects.length,0);
+  assert.equal(s.workItems.filter(x=>!x.closed).length,1);
+  assert.doesNotMatch(files.get(p.path),/Send invoice/);
+});
+test("manual conversion preserves planning identifiers and context in both directions",async()=>{
+  const {s,files}=setup(), p=await add(s,"Portal",1,["Call"]);
+  await s.convertTask(p);
+  assert.equal(files.has(p.path),false);
+  const single=s.workItems[0];
+  assert.equal(single.tasks[0].id,p.tasks[0].id);
+  assert.match(single.note,/Portal/);
+  await s.convertTask(single);
+  assert.equal(s.active[0].id,p.id);
+  assert.equal(s.active[0].tasks[0].id,p.tasks[0].id);
+});
+
+test("Kanban includes Q1 standalone tasks alongside projects until archived", async () => {
+  const { s } = setup();
+  const project = await add(s, "Scheduled project", 1);
+  await s.capture("Kuppić pierogi");
+  await s.route(s.items[0], "single", "Kuppić pierogi", 0, []);
+  for (const lane of [3, 5, 0, 5]) {
+    const [single, other] = s.kanbanItems;
+    assert.equal(single.title, "Kuppić pierogi");
+    assert.equal(single.q, 0);
+    assert.equal(other.id, project.id);
+    await s.task(single, single.title, single.tasks[0], lane);
+    assert.equal(s.columnFor(s.kanbanItems[0].tasks[0]).id, lane);
+  }
+  await s.archiveTasks();
+  assert.deepEqual(s.kanbanItems.map(p => p.id), [project.id]);
+});
+
+test("weekly Areas show Matrix order, overrides, empty roles and completed commitments", async () => {
+  const {s} = setup();
+  const delivery = M.area("Delivery"), leadership = M.area("Leadership"), empty = M.area("Development");
+  await s.plan.saveAreas([leadership, delivery, empty]);
+  const later = await add(s, "Later priority", 1, ["Later task"]);
+  const urgent = await add(s, "Urgent priority", 0, ["Urgent task", "Leadership task"]);
+  await s.plan.assign([later, urgent], delivery.id);
+  const p = s.workItems.find(x => x.id === urgent.id);
+  await s.plan.setDetail(p, p.tasks[1], {area: leadership.id});
+  const w = week(M.today());
+  let groups = s.plan.weekGroups(w);
+  assert.deepEqual(groups.slice(0, 3).map(g => g.id), [leadership.id, delivery.id, empty.id]);
+  assert.deepEqual(groups.find(g => g.id === delivery.id).available.map(x => x.t.title), ["Urgent task", "Later task"]);
+  assert.equal(groups.find(g => g.id === leadership.id).available[0].t.title, "Leadership task");
+  await s.plan.choose(p, p.tasks[0], w, {day: ""});
+  await s.task(p, p.tasks[0].title, p.tasks[0], 5);
+  groups = s.plan.weekGroups(w);
+  assert.equal(groups.find(g => g.id === delivery.id).planned[0].t.done, true);
+  assert.equal(groups.find(g => g.id === delivery.id).available.length, 1);
+  assert.equal(groups.find(g => g.id === empty.id).planned.length, 0);
+  assert.equal(s.plan.weekGroups(w, "leadership task")[0].id, leadership.id);
+  await s.plan.assign([s.workItems.find(x => x.id === urgent.id)], leadership.id);
+  assert.equal(s.plan.weekGroups(w).find(g => g.id === leadership.id).planned.length, 1);
+});
+
+test("legacy Big Rock plans load and new selections omit the retired flag", async () => {
+  const {s,files} = setup(), p = await add(s), t = p.tasks[0], w = week(M.today());
+  const legacy = {...s.plan.get(w), schema: 1, items: [{projectId: p.id, taskId: t.id, areaAtSelection: "", day: "", at: M.stamp(), bigRock: true}]};
+  const path = s.plan.path("weeks/" + w), raw = JSON.stringify(legacy);
+  files.set(path, raw);
+  s.plan.ingest(path, raw);
+  assert.equal(s.plan.weekGroups(w).find(g => g.id === "").planned[0].t.id, t.id);
+  await s.plan.choose(p, t, w, {day: M.today()});
+  assert.equal(s.plan.get(w).items[0].day, M.today());
+  assert.equal(Object.hasOwn(s.plan.get(w).items[0], "bigRock"), false);
+});
+
+test("moving between planning lanes saves area and week together", async () => {
+  const {s} = setup();
+  const a = M.area("Delivery"), b = M.area("Operations");
+  await s.plan.saveAreas([a, b]);
+  const original = await add(s, "Release", 0, ["Check logs", "Publish"]);
+  await s.plan.assign([original], a.id);
+  const p = s.workItems.find(x => x.id === original.id), [task, sibling] = p.tasks;
+  const day = M.today(), w = week(day);
+  await s.plan.choose(p, task, w, {day}, b.id);
+  assert.equal(s.plan.effective(p, task), b.id);
+  assert.equal(s.plan.effective(p, sibling), a.id);
+  assert.equal(s.plan.get(w).items[0].areaAtSelection, b.id);
+  assert.equal(s.plan.get(w).items[0].day, day);
+  await s.plan.choose(p, task, w, null, "");
+  assert.equal(s.plan.find(task.id).length, 0);
+  assert.equal(s.plan.effective(p, task), "");
+  await s.plan.choose(p, task, w, null, a.id);
+  assert.equal(s.plan.detail(p, task).area, undefined);
 });

@@ -1,3 +1,4 @@
+import { areaFilePath, planPath } from "./planning";
 import { App, MarkdownView, normalizePath, parseYaml } from "obsidian";
 import { parse, check } from "./model";
 import type { Write, Config } from "./store";
@@ -27,16 +28,36 @@ export abstract class Repository {
         await this.vault.createFolder(dir);
     }
   }
-  async write({ path, before, after }: Write) {
+  async write({ path, before, after, removeArea, retireProject }: Write) {
     check(
       this.alive &&
         normalizePath(path) === path &&
-        path.endsWith(".md") &&
+        (path.endsWith(".md") ||
+          planPath(this.c.planning, path) ||
+          areaFilePath(this.c.areasFolder, path)) &&
         !path.split("/").some((x) => x.startsWith(".")),
       "Invalid path",
     );
     const f = this.file(path);
     const conflict = "File changed. Check " + path;
+    if (removeArea || retireProject) {
+      check(
+        (removeArea
+          ? areaFilePath(this.c.areasFolder, path)
+          : path.startsWith(this.c.projects + "/") &&
+            before !== null &&
+            this.decode(path, before).id === retireProject) &&
+          path.endsWith(".md") &&
+          f &&
+          before !== null &&
+          (await this.read(path)) === before,
+        conflict,
+      );
+      await this.app.fileManager.trashFile(f);
+      check(!this.file(path), "Could not remove " + path);
+      await this.refresh(path);
+      return;
+    }
     if (before === null) {
       check(!f, conflict);
       await this.ensure(path);
@@ -104,7 +125,7 @@ export abstract class Repository {
     );
     await this.refresh(path);
   }
-  relocate(text: string, path: string) {
+  relocate(text: string, path: string, source = this.c.inbox) {
     if (!this.app.metadataCache) return text;
     const destination = (link: string) => {
       if (!link || link.startsWith("#") || /^(?:\w+:|\/)/.test(link))
@@ -116,10 +137,7 @@ export abstract class Repository {
       } catch {
         return link;
       }
-      const target = this.app.metadataCache.getFirstLinkpathDest(
-        key,
-        this.c.inbox,
-      );
+      const target = this.app.metadataCache.getFirstLinkpathDest(key, source);
       if (
         !target ||
         this.app.metadataCache.getFirstLinkpathDest(key, path) === target

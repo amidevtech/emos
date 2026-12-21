@@ -1,9 +1,12 @@
 import { digest, withoutEntry } from "./inbox";
-import { check, inbox, type Entry } from "./model";
+import { noteRange, check, inbox, type Entry } from "./model";
 import type { Store, Write } from "./store";
 
 export type Journal = {
+  operation?: string;
+  confirmed?: string;
   weeklyItem?: string;
+  noteProject?: string;
   sourceHash?: string;
   cleanHash?: string;
   inboxPath?: string;
@@ -131,6 +134,15 @@ export function containsTransfer(j: Journal, raw: string) {
   const item = j.weeklyItem.split("\n");
   function count(text: string) {
     const lines = text.split(/\r?\n/);
+    if (j.noteProject) {
+      try {
+        const { first, last } = noteRange(lines);
+        lines.splice(last);
+        lines.splice(0, first);
+      } catch {
+        return 0;
+      }
+    }
     const start = lines.indexOf(heading);
     if (start < 0) return 0;
     let matches = 0;
@@ -154,7 +166,9 @@ export async function resolveDestination(
 ) {
   const conflict =
     "Multiple files contain this entry. Compare the files before continuing.";
-  if (w.path.startsWith(s.c.projects + "/")) {
+  if (w.path === s.tasksPath) {
+    check(containsTransfer(s.data.pending!, w.after), "Missing task ID");
+  } else if (w.path.startsWith(s.c.projects + "/")) {
     const expected = s.decode(w.path, w.after);
     const existing = [...s.files.values()].filter(
       (p) => p.id === expected.id || p.tasks.some((t) => t.id === e.id),
@@ -188,17 +202,32 @@ export async function resumeJournal(s: Store, retry = true) {
   for (const w of j.writes) {
     check(
       w.path.startsWith(s.c.projects + "/") ||
-        w.path.startsWith(s.c.weeks + "/"),
+        w.path.startsWith(s.c.weeks + "/") ||
+        (!!j.operation && s.plan.matches(w.path)),
       "Invalid destination",
     );
-    if (j.source) await resolveDestination(s, w, j.source, retry);
+    if (j.source && w === j.writes[0])
+      await resolveDestination(s, w, j.source, retry);
     const now = await s.read(w.path);
-    if (!equalText(now, w.after)) {
+    if (!equalText(now, w.removeArea || w.retireProject ? null : w.after)) {
       check(now === w.before, "Conflict. Compare the file " + w.path);
       await s.write(w);
     }
   }
+  if (j.noteProject) {
+    const w = j.writes[0]!,
+      raw = await s.read(w.path);
+    check(
+      raw &&
+        equalText(raw, w.after) &&
+        s.decode(w.path, raw).id === j.noteProject &&
+        containsTransfer(j, raw),
+      "Check project note",
+    );
+  }
   await finishTransfer(s, j);
+  if (j.confirmed)
+    s.data.uncertain = s.data.uncertain?.filter((x) => x !== j.confirmed);
   await s.clear();
 }
 export async function confirmExisting(s: Store, current: string) {
@@ -208,10 +237,14 @@ export async function confirmExisting(s: Store, current: string) {
     e = j.source;
   await resolveDestination(s, w, e, true);
   check(current === (await s.read(w.path)), "Destination changed again");
-  if (w.path.startsWith(s.c.projects + "/")) {
+  if (w.path === s.tasksPath) {
+    check(containsTransfer(j, current), "Missing task ID");
+  } else if (w.path.startsWith(s.c.projects + "/")) {
     const p = s.decode(w.path, current);
     check(
-      p.id === e.id || p.tasks.some((t) => t.id === e.id),
+      j.noteProject
+        ? p.id === j.noteProject && containsTransfer(j, current)
+        : p.id === e.id || p.tasks.some((t) => t.id === e.id),
       "Missing entry ID",
     );
   } else
