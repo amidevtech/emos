@@ -51,7 +51,7 @@ export function taskList(
           checkbox.onchange = complete;
           main.prepend(checkbox);
         } else btn(card, "Complete", complete);
-        planControls(card, s, p, t, w, weekly);
+        planControls(card, s, p, t, w, { compact: weekly });
         if (reviewing)
           btn(card, "Next week", () =>
             s.action(() =>

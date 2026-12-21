@@ -74,7 +74,7 @@ export function shortcuts(app: App) {
   const help = m.contentEl.createDiv("emos-keys");
   const sections = [
     [
-      "Planning · Kanban",
+      "Planning",
       ["W", "Add to / remove from week"],
       ["T / P", "Today / schedule"],
       ["F", "Follow up in Delegated or Pending"],
@@ -112,6 +112,7 @@ export function shortcuts(app: App) {
       ["← →", "Project and tasks in a row"],
       ["Shift + ← →", "Move task between columns"],
       ["X", "Complete / restore task"],
+      ["F", "Follow up in Delegated or Pending"],
       ["Enter", "Project details / edit task"],
       ["M", "Show in matrix"],
     ],

@@ -9,6 +9,7 @@ import {
   type Entry,
   type Task,
 } from "./model";
+import { taskPlanning } from "./planning-controls";
 import type { Store } from "./store";
 export function btn(
   el: HTMLElement,
@@ -173,6 +174,7 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
       )
     : null;
   if (stage) caption(stage, "Task status");
+  if (t && !t.done && !p.closed) taskPlanning(m.contentEl, s, p, t);
   const b = submit(
     m,
     s,

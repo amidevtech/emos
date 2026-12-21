@@ -753,7 +753,10 @@ export class Board extends ItemView {
             () => taskDialog(s, p, t),
             "emos-title",
           );
-          if (!t.done) planControls(card, s, p, t, week(today()));
+          if (!t.done)
+            planControls(card, s, p, t, week(today()), {
+              showWeekActions: false,
+            });
         }
       });
     }
