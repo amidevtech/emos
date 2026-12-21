@@ -1331,3 +1331,37 @@ test("moving between planning lanes saves area and week together", async () => {
   await s.plan.choose(p, task, w, null, a.id);
   assert.equal(s.plan.detail(p, task).area, undefined);
 });
+
+test("Matrix reorders projects and legacy standalone tasks together", async () => {
+  const { s, files } = setup();
+  const project = await add(s, "Project");
+  for (const title of ["First", "Second"]) {
+    await s.capture(title);
+    await s.route(s.items[0], "single", title, 0, []);
+  }
+  files.set(s.tasksPath, files.get(s.tasksPath).replace(/,"rank":-?\d+/g, ""));
+  await s.refresh(s.tasksPath);
+  const items = () => s.workItems.map(p => p.title);
+  const item = title => s.workItems.find(p => p.title === title);
+  assert.deepEqual(items(), ["Second", "First", "Project"]);
+
+  await s.move(project, 0, 1);
+  assert.deepEqual(items(), ["Second", "Project", "First"]);
+  await s.move(item("Second"), 0, 2);
+  await s.refresh(s.tasksPath);
+  assert.deepEqual(items(), ["Project", "First", "Second"]);
+  await s.move(item("First"), 2, 0);
+  assert.equal(item("First").q, 2);
+  await s.move(item("First"), 0, 0);
+  assert.deepEqual(items(), ["First", "Project", "Second"]);
+
+  const first = item("First");
+  await s.update(item("Project"), M.fields(item("Project").raw, { emos_rank: String(first.rank + 1) }));
+  s.review = async () => true;
+  await s.move(item("Second"), 0, 1);
+  assert.deepEqual(items(), ["First", "Second", "Project"]);
+  const second = item("Second");
+  await s.task(second, "Renamed", second.tasks[0], 0);
+  await s.restore();
+  assert.deepEqual(items(), ["First", "Project", "Renamed"]);
+});

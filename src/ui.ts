@@ -300,7 +300,7 @@ export class Board extends ItemView {
       });
     }
     if (this.mode === 1 && (this.filter || this.areaId !== "*"))
-      area.createDiv({ text: "Clear search to reorder projects." });
+      area.createDiv({ text: "Clear filters to reorder cards." });
     const items =
       this.mode === 2
         ? s.kanbanItems
@@ -541,14 +541,7 @@ export class Board extends ItemView {
       });
       const move = (p: Project, to: number, index: number) =>
         s.action(async () => {
-          await s.move(
-            p,
-            to,
-            list
-              .filter((x) => x !== p && x.q === to)
-              .slice(0, index)
-              .filter((x) => !x.single).length,
-          );
+          await s.move(p, to, index);
           this.focusProject(p.id);
         });
       const accept = (d: Drag) => !this.filter && this.areaId === "*" && !d.t;
@@ -577,10 +570,7 @@ export class Board extends ItemView {
           btn(card, "Convert to project", () =>
             s.action(() => s.convertTask(p)),
           );
-          if (!this.filter && this.areaId === "*") drag(card, s, { p });
-          return;
-        }
-        this.topic(card, p);
+        } else this.topic(card, p);
         if (this.filter || this.areaId !== "*") return;
         const reorder = (to: number) => {
           if (to >= 0 && to < items.length && to !== i) move(p, q, to);

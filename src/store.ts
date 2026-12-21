@@ -13,6 +13,7 @@ import {
   readSingles,
   renderSingle,
   stripBlock,
+  setSingleOrder,
 } from "./standalone";
 import { outline, taskInput } from "./rapid-log";
 import { validDay, today, Planning } from "./planning";
@@ -676,19 +677,45 @@ export class Store extends Repository {
       });
     } else await this.update(p, after);
   }
+  private quadrantItems(q: number) {
+    return this.workItems.filter((p) => !p.closed && p.q === q);
+  }
+  private orderWrites(changes: { item: Project; q: number; rank: number }[]) {
+    const writes: Write[] = [];
+    const singles = new Map<number, { q: number; rank: number }>();
+    let taskFile: Project | undefined;
+    for (const { item, q, rank } of changes) {
+      if (item.single) {
+        check(item.path === this.tasksPath);
+        taskFile = item;
+        singles.set(item.first, { q, rank });
+      } else {
+        writes.push({
+          path: item.path,
+          before: item.raw,
+          after: fields(item.raw, {
+            emos_quadrant: "q" + (q + 1),
+            emos_rank: String(rank),
+          }),
+        });
+      }
+    }
+    if (taskFile) {
+      writes.push({
+        path: taskFile.path,
+        before: taskFile.raw,
+        after: linesOf(taskFile.raw, (lines) => {
+          for (const [line, { q, rank }] of singles)
+            lines[line] = setSingleOrder(lines[line]!, q, rank);
+        }),
+      });
+    }
+    return writes;
+  }
   async move(p: Project, q: number, index: number) {
     this.guard(p);
-    if (p.single) {
-      check(!p.closed && q >= 0 && q < 4);
-      await this.write({
-        path: p.path,
-        before: p.raw,
-        after: insertBlock(stripBlock(p), renderSingle({ ...p, q }), false),
-      });
-      this.emit();
-      return;
-    }
-    const list = this.active.filter((x) => x !== p && x.q === q);
+    check(!p.closed);
+    const list = this.quadrantItems(q).filter((x) => x !== p);
     check(
       index >= 0 && index <= list.length && q >= 0 && q < 4,
       "Invalid drop position",
@@ -701,23 +728,15 @@ export class Store extends Repository {
         );
     }
     const rank = position(list, index);
-    if (rank !== null)
-      return this.update(
-        p,
-        fields(p.raw, {
-          emos_quadrant: "q" + (q + 1),
-          emos_rank: String(rank),
-        }),
-      );
+    if (rank !== null) {
+      await this.write(this.orderWrites([{ item: p, q, rank }])[0]!);
+      this.emit();
+      return;
+    }
     list.splice(index, 0, p);
-    const writes = list.map((x, i) => ({
-      path: x.path,
-      before: x.raw,
-      after: fields(x.raw, {
-        emos_quadrant: "q" + (q + 1),
-        emos_rank: String((i + 1) * 1024),
-      }),
-    }));
+    const writes = this.orderWrites(
+      list.map((item, i) => ({ item, q, rank: (i + 1) * 1024 })),
+    );
     if (!(await this.review(writes))) return;
     const backup = "EMOS/Backups/" + uid() + "/order.json";
     await this.ensure(backup);
@@ -839,6 +858,26 @@ export class Store extends Repository {
       writes: [...months.values(), { path: this.tasksPath, before, after }],
     });
   }
+  orderChanges(change: Write) {
+    check(change.before);
+    if (!this.isTaskFile(change.path))
+      return [
+        {
+          before: this.decode(change.path, change.before),
+          after: this.decode(change.path, change.after),
+        },
+      ];
+    const next = new Map(
+      readSingles(change.path, change.after).map((p) => [p.id, p]),
+    );
+    return readSingles(change.path, change.before).flatMap((before) => {
+      const after = next.get(before.id);
+      check(after);
+      return before.rank !== after.rank || before.q !== after.q
+        ? [{ before, after }]
+        : [];
+    });
+  }
   async restore() {
     this.guard();
     const path = this.data.backup;
@@ -851,23 +890,16 @@ export class Store extends Repository {
     const data = await this.read(path);
     check(data, "Backup not found");
     const changes = JSON.parse(data) as Write[];
-    const writes: Write[] = [];
-    for (const change of changes) {
-      check(change.before);
-      const id = this.decode(change.path, change.before).id;
-      const p = this.projects.find((x) => x.id === id);
-      check(p && change.before, "Project not found " + change.path);
-      const original = this.decode(p.path, change.before);
-      check(original.id === p.id);
-      writes.push({
-        path: p.path,
-        before: p.raw,
-        after: fields(p.raw, {
-          emos_quadrant: "q" + (original.q + 1),
-          emos_rank: String(original.rank),
+    const current = new Map(this.workItems.map((p) => [p.id, p]));
+    const writes = this.orderWrites(
+      changes.flatMap((change) =>
+        this.orderChanges(change).map(({ before }) => {
+          const item = current.get(before.id);
+          check(item, "Matrix item not found: " + before.title);
+          return { item, q: before.q, rank: before.rank };
         }),
-      });
-    }
+      ),
+    );
     if (await this.review(writes)) await this.start({ writes });
   }
   async start(j: Journal) {
@@ -959,6 +991,7 @@ export class Store extends Repository {
         {
           id: uid(),
           q,
+          rank: position(this.quadrantItems(q), 0) ?? Number.MIN_SAFE_INTEGER,
           area,
           at: e.at,
           completed: log.done ? today() : undefined,
@@ -1018,7 +1051,7 @@ export class Store extends Repository {
           .replace(/\.+$/, "") || "Project";
       path = this.projectPath(base, stamp().slice(0, 10), false);
       before = null;
-      const list = this.active.filter((p) => p.q === q);
+      const list = this.quadrantItems(q);
       title = this.relocate(title, path);
       note = this.relocate(note, path);
       after = createProject(

@@ -41,11 +41,11 @@ export default class Emos extends Plugin {
     s.finish = (p) => closing(s, p);
     s.review = (writes) =>
       new Promise((resolve) => {
-        const m = dialog(this.app, "Review project order changes");
+        const m = dialog(this.app, "Review matrix order changes");
         m.onClose = () => resolve(false);
-        for (const w of writes) {
-          const a = s.decode(w.path, w.before!),
-            b = s.decode(w.path, w.after);
+        for (const { before: a, after: b } of writes.flatMap((w) =>
+          s.orderChanges(w),
+        )) {
           m.contentEl.createDiv({
             text:
               a.title +

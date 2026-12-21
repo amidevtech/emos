@@ -4,13 +4,32 @@ export const emptyTasks = "# Tasks\n\n## Active\n\n## Completed\n";
 type Metadata = {
   id: string;
   q: number;
+  rank?: number;
   area: string;
   at: string;
   completed?: string;
 };
+const headerPattern = /^<!-- emos:single (.+) -->$/;
+function header(meta: Metadata) {
+  return "<!-- emos:single " + JSON.stringify(meta) + " -->";
+}
+export function setSingleOrder(line: string, q: number, rank: number) {
+  const match = headerPattern.exec(line);
+  check(match, "Missing standalone task metadata");
+  return header({ ...(JSON.parse(match[1]!) as Metadata), q, rank });
+}
+// Preserve the previous line-based order before inserting or removing blocks.
+function blockLines(raw: string) {
+  return raw.split(/\r?\n/).map((line, index) => {
+    const match = headerPattern.exec(line);
+    if (!match) return line;
+    const meta = JSON.parse(match[1]!) as Metadata;
+    return meta.rank === undefined ? header({ ...meta, rank: index }) : line;
+  });
+}
 export function taskBlock(meta: Metadata, row: string, note: string) {
   return [
-    "<!-- emos:single " + JSON.stringify(meta) + " -->",
+    header(meta),
     meta.completed
       ? row.replace(" #emos/", " ✅ " + meta.completed + " #emos/")
       : row,
@@ -19,7 +38,7 @@ export function taskBlock(meta: Metadata, row: string, note: string) {
 }
 export function insertBlock(raw: string, block: string, completed: boolean) {
   const section = completed ? "## Completed" : "## Active";
-  const lines = raw.split(/\r?\n/);
+  const lines = blockLines(raw);
   const index = lines.indexOf(section);
   check(
     index >= 0 && lines.lastIndexOf(section) === index,
@@ -33,7 +52,7 @@ export function readSingles(path: string, raw: string): Project[] {
     items: Project[] = [];
   for (let first = 0; first < lines.length; first++) {
     if (!lines[first]!.startsWith("<!-- emos:single ")) continue;
-    const header = /^<!-- emos:single (.+) -->$/.exec(lines[first]!);
+    const header = headerPattern.exec(lines[first]!);
     check(header, "Invalid task metadata");
     const meta = JSON.parse(header[1]!) as Metadata;
     const line = first + 1;
@@ -43,6 +62,7 @@ export function readSingles(path: string, raw: string): Project[] {
     check(
       m &&
         /^[\w-]+$/.test(meta.id) &&
+        (meta.rank === undefined || Number.isSafeInteger(meta.rank)) &&
         Number.isInteger(meta.q) &&
         meta.q >= 0 &&
         meta.q < 4,
@@ -71,7 +91,7 @@ export function readSingles(path: string, raw: string): Project[] {
       completed: meta.completed,
       single: true,
       closed: task.done,
-      rank: first,
+      rank: meta.rank ?? first,
       first,
       last,
       tasks: [task],
@@ -85,7 +105,7 @@ export function readSingles(path: string, raw: string): Project[] {
   return items;
 }
 export function stripBlock(p: Project) {
-  const lines = p.raw.split(/\r?\n/);
+  const lines = blockLines(p.raw);
   const start =
     p.first > 0 && lines[p.first - 1] === "" ? p.first - 1 : p.first;
   lines.splice(start, p.last - start);
@@ -94,7 +114,14 @@ export function stripBlock(p: Project) {
 export function renderSingle(p: Project, completed = p.completed) {
   const t = p.tasks[0]!;
   return taskBlock(
-    { id: p.id, q: p.q, area: p.area || "", at: p.created!, completed },
+    {
+      id: p.id,
+      q: p.q,
+      rank: p.rank,
+      area: p.area || "",
+      at: p.created!,
+      completed,
+    },
     taskLine(t.title, t.id, t.lane, t.done),
     p.note,
   );
