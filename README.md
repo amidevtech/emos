@@ -1,90 +1,165 @@
-# EMOS 0.5.0
+# EMOS
 
-A local desktop plugin for Obsidian. Capture ideas, prioritize projects and manage their tasks without leaving your vault.
+EMOS helps engineering managers turn meeting notes into a week of work that reflects everything they are responsible for, from reliable delivery to the growth of their team.
 
-## Getting started
+The plugin runs locally in **Obsidian Desktop 1.12.3 or later**. It works offline and stores projects, tasks and plans in your vault. The examples below follow a manager balancing checkout reliability, on-call coverage and team development. The same workflow suits tech leads and individual contributors who track work across several responsibilities.
 
-Install `manifest.json`, `main.js` and `styles.css` in `.obsidian/plugins/emos/`. Enable EMOS under **Settings → Community plugins**. After replacing the files, toggle EMOS off and on to load the new version.
+![EMOS Matrix in Obsidian. In Do first, Approve coverage for Friday sits between Checkout reliability and On-call handover.](./docs/screenshots/matrix.png)
 
-- Select **Inbox** on an EMOS board to edit the same note in the current tab with the EMOS navigation bar above the native editor. **+ Quick capture** jumps to the end. Use the bar to return to a board.
-- **Open inbox** and **Quick capture** open the native editor with EMOS navigation. **Quick capture** moves the cursor to the end of the note. Both are available in the command palette and can be assigned a hotkey.
-- Choose the **Open Structured Inbox** icon in the note header, use the **Open EMOS** notebook-and-pen ribbon icon or run **Open Structured Inbox**. This opens a separate tab with actions for each entry.
-- In **Matrix**, drag a project by its grip to change its position or move it to another quadrant. Clear search to enable dragging. Select its title to find the corresponding Kanban row. Double-click the card or press Shift+Enter on its title to toggle notes in the right sidebar. Double-click another card to switch projects.
-- In **Kanban**, select a project title to open its details. Move tasks horizontally within that project or select a task to change its status. New tasks start in TODO. In **Settings → EMOS → Kanban columns**, add, rename, reorder or remove the columns between TODO and Done, then select **Save**. Removing a column displays its open tasks in TODO without rewriting their Markdown tags. Completed tasks stay in Done and return to TODO if their previous column was removed. The project keeps its rank and color when tasks move.
-- After the last task is completed, choose **Close project** or **Later**. Closed projects leave the active boards. Use **Closed → Reopen** to restore a project. Reopening retains task completion.
-- To edit notes in Markdown, choose **Open file** in the sidebar. Preserve the YAML properties, section markers, status tags and block IDs. Use one checkbox per task without nesting. Checking it moves it to Done. Unchecking restores the previous stage.
+## How the workflow fits together
+
+1. **Capture everything in Inbox.** Borrow the Rapid Logging habit from the Bullet Journal Method. During a meeting, write one short Markdown bullet per thought, decision or action. “Friday on-call coverage?” is enough to capture the question while you keep listening.
+2. **Clarify each entry in Structured Inbox.** Decide what the entry means. “Confirm Friday coverage” is a standalone task. An agreed escalation policy belongs in the project notes. “Redesign the on-call handover” is a project you can break into several tasks.
+3. **Prioritize tasks and projects in Matrix.** Use the Eisenhower Matrix to judge importance and urgency. Friday’s coverage gap may need action today, while improving the rotation deserves time next week. Rank cards within each quadrant to make the order of work explicit.
+4. **Plan the week around your roles.** Use an Area for each responsibility, such as Delivery, People or Hiring. Following Stephen Covey’s approach to weekly planning, ask of each role, “What outcome matters here this week?” Seeing all your roles together makes it easier to notice when a favorite project has filled the week and a coaching conversation still needs time.
+5. **Monitor the work in Kanban.** As the week unfolds, move tasks through their actual states. Track who owns a delegated action, when to follow up on a pending decision and what is done. At the end of the week, use **Planning → Review** to decide what carries forward.
+
+## Install and try it
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the same [GitHub release](https://github.com/amidevtech/emos/releases). To run a source checkout, follow [Build from source](#build-from-source).
+2. In your vault, create `.obsidian/plugins/emos/` and place the three files directly inside it. If your vault uses a custom configuration folder, use that folder in place of `.obsidian`.
+3. Reload Obsidian, open **Settings → Community plugins**, enable community plugins if prompted, then enable **EMOS**.
+4. Open the command palette and run **EMOS: Quick capture**. Paste the following into the Inbox note.
+
+```markdown
+## Monday staff meeting
+
+- On-call handover
+  - Agree who covers Friday before the rotation changes.
+  - [ ] Review weekend pages
+  - [ ] Agree on an escalation owner
+- Approve coverage for Friday
+```
+
+Open **Structured Inbox** from the toolbar. On **On-call handover**, choose **Send to matrix → Project**, select **Do first**, and confirm with **Move**. Route **Approve coverage for Friday** to the same quadrant as a **Task**. Open **Matrix** to rank them, then open **Kanban** to change a task's status. The project keeps the note and both checkboxes.
+
+## Capture and triage
+
+**Inbox** opens a normal Markdown note in Obsidian's editor. **Quick capture** moves the cursor to its end. **Structured Inbox** reads that same note after saving and presents its entries as cards. A heading groups entries, a top-level bullet starts a card, and indented notes and checkboxes stay with their parent. A paragraph separated by blank lines can also be a card. Frontmatter, fenced code and standalone comments are skipped.
+
+![Structured Inbox groups notes from a staff meeting and offers routing actions below each entry.](./docs/screenshots/structured-inbox.png)
+
+| Action | What happens |
+| --- | --- |
+| **Send to matrix** | Create a standalone task for one action or a project with notes and a checklist. Review the title, quadrant, optional Area and initial tasks. Checked items keep their completion state. |
+| **Add to project** | Find an active project and append tasks or a dated note. Use **Note** for a decision or meeting summary. |
+| **Send to weekly note** | File the entire entry under its capture date in that ISO week's Markdown note. To schedule a task for execution, use **Planning → Week**. |
+| **Edit / Skip** | Jump to the source entry in the editor, or advance to the next card while keeping the entry in the Inbox. |
+
+A transfer verifies the destination before removing the source block. For plain Markdown entries, the capture date is the local time EMOS first sees the saved entry. The local index tracks identities across edits. Identical entries or moving and rewriting a block at the same time can affect the match.
+
+## Rank work in Matrix
+
+The quadrant describes the priority of a project or standalone task. Its numbered position gives you a finer order **within** that quadrant.
+
+| Quadrant | Importance and urgency | Example |
+| --- | --- | --- |
+| **Q1 · Do first** | Important and urgent | Confirm Friday's on-call coverage. |
+| **Q2 · Schedule** | Important, less urgent | Prepare a coaching session. |
+| **Q3 · Delegate** | Less important, urgent | Ask a teammate to collect release notes. |
+| **Q4 · Don't do** | Less important, less urgent | Park a cosmetic dashboard refresh. |
+
+Drag a card onto the upper half of another card to place it above, or the lower half to place it below. **Projects and standalone tasks share the same order**. To place a task between two projects, drop it on the upper half of the second project. Drop on a quadrant's background to move to its end. Clear the search and Area filter before reordering.
+
+Select a project title to find its Kanban row. Double-click a project card or press **Shift+Enter** on its title to open its notes in the right sidebar. A standalone task title opens its Markdown block. **Convert to project** keeps the task when a single action grows into a project. Project details also let you turn an open project with one identified task back into a standalone task.
+
+## Track execution in Kanban
+
+Each project has its own row. Its tasks move horizontally while the project keeps its Matrix rank and color. Standalone tasks have their own rows. Drag a task within its row, or open its title to edit it. Use the filters for Area, person, this week, today or waiting work.
+
+![Kanban shows Checkout reliability with tasks in Delegated, Doing and Done. The standalone coverage task has its own row.](./docs/screenshots/kanban.png)
+
+| Default status | When to use it | What EMOS records or shows |
+| --- | --- | --- |
+| **TODO** | An action is ready to pick up. | New open tasks start here. You can already add one to a week or give it a planned day. |
+| **Delegated** | Someone else is taking the next action. | Record the person or note link, what you are waiting for, the waiting start and the next follow-up date. Log a contact and clear or reschedule the reminder. |
+| **Calendar** | Work has a reserved time, such as a coaching session. | Record the booking day, optional start and end times, and an event link. The **Outlook** control saves a local reservation. Creating or updating the external event is a separate step. |
+| **Doing** | You are working on the task. | The task stays open and can appear in the weekly or daily plan. |
+| **Pending** | Progress depends on a reply, decision or dependency. | The same follow-up controls as Delegated let you track the person, reason and next contact. |
+| **Done** | The action is complete. | EMOS checks the Markdown checkbox. Reopening the task restores its previous available column. |
+
+Quadrant, status and planned date answer different questions. For example, a **Q1** project can have a **Delegated** task with a follow-up on Friday. Moving the task to **Doing** changes its execution status while preserving the project's priority.
+
+In **Settings → EMOS → Kanban columns**, add, rename, reorder or remove middle columns. Assign a role to keep Calendar or follow-up controls under a custom label. **TODO** and **Done** are fixed. Open tasks from a removed column appear in TODO, and completed tasks remain in Done. Settings also include compact Kanban and quadrant colors.
+
+**Project lifecycle.** A project starts active. After its last open task is completed, choose **Close project** or **Later**. Closing moves its Markdown file into the projects folder's `Completed/` subfolder and removes it from the active boards. **Closed → Reopen** moves it back with its task checkboxes intact. A completed standalone task leaves Matrix and stays in Kanban until you use **Archive completed standalone tasks**.
+
+## Plan by responsibility
+
+**Areas** represent ongoing responsibilities such as Delivery, People or Hiring. Create them in **Settings → EMOS → Areas**, give them short display codes and put them in the order you want to review them. Assign projects individually or in bulk. Tasks inherit the project's Area and can override it. Each Area has a Markdown note for context and links. Assigning a project adds an Area link to its properties, so you can also find it through Obsidian backlinks.
+
+![Weekly planning in the Delivery Area. Review error budget is planned for Monday while Assign alert owners is still available.](./docs/screenshots/week.png)
+
+| Planning view | How to use it |
+| --- | --- |
+| **Week** | Choose a week. Each Area shows **Available tasks** and **Planned this week** in Matrix priority order. Drag between lanes or use **Add to week**. Drop across Areas to reassign responsibility. Use **Set day** when a commitment needs a date. |
+| **Today** | See scheduled tasks, today's calendar reservations and due follow-ups. The **Overdue** section surfaces past planned days and reservations. Open the task to act on it or mark it complete. |
+| **Review** | Review completed and unfinished commitments by Area. Move unfinished items to next week or remove them from this week. Resolve missing references, then **Close week** to keep a snapshot. **Preview export** shows the completed items before appending them to the weekly Markdown note. |
 
 ## Keyboard
 
-Use **EMOS: Keyboard shortcuts** from the command palette or press **?** on a board. Assign a hotkey to **EMOS: Focus navigation** to reach the toolbar from the native Inbox editor. In that toolbar, Esc returns to writing. Board shortcuts are local to the focused view. The editor keeps its own keys.
+Press **?** on a board for the full shortcut reference. Shortcuts act on the focused card. The native Inbox editor keeps its normal Obsidian bindings.
 
-| Context | Keys |
+| Where | Shortcuts |
 | --- | --- |
-| Boards | ↑/↓ or K/J for previous/next, Home/End for first/last, Tab/Shift+Tab for controls, Enter or Space to activate. Esc focuses the toolbar. Use ←/→ there, then Enter. |
-| Search | / selects search. Enter or ↓ focuses results. Esc in search clears the filter. |
-| Capture | I opens Inbox, Q starts Quick capture. |
-| Structured Inbox | 1–4 opens transfer to Q1–Q4, T opens the default Matrix form, W sends to the weekly note, A adds to a project, E edits, S skips. Review and confirm transfers. |
-| Matrix | 1–4 moves to the end of another quadrant. Shift+↑/↓ moves one place, Shift+Home/End moves to the top/bottom. Clear the filter first. Enter on a title jumps to Kanban. Shift+Enter toggles notes. |
-| Project or task | N shows notes, O opens the file, A adds a task, C requests closure, R requests reopening in Closed. Use Esc in project details to return. |
-| Kanban | ←/→ moves between project and tasks. Shift+←/→ moves a task one column, X toggles completion, Enter on a task title edits it. M locates the project in Matrix. |
-| Dialogs | Enter on a title submits. Cmd+Enter on macOS or Ctrl+Enter elsewhere confirms task, transfer or closure forms. Esc cancels. |
+| Boards | **↑ / ↓** or **K / J** selects the previous or next item. **Home / End** jumps to the first or last. **/** focuses search, **Esc** focuses navigation, **I** opens Inbox and **Q** starts Quick capture. |
+| Structured Inbox | **1–4** chooses a quadrant, **T** opens the Matrix form, **W** sends to a weekly note, **A** adds to a project, **E** edits and **S** skips. |
+| Matrix | **Shift+↑ / ↓** moves one place. **Shift+Home / End** moves to the top or bottom. **1–4** moves to another quadrant. |
+| Kanban and project cards | **Shift+← / →** moves a task one column. **X** toggles completion. **N** shows project notes, **O** opens the file and **M** locates the project in Matrix from Kanban. |
+| Planning controls | **W** adds or removes a weekly commitment, **T** toggles today, **P** opens the date control, and **F** sets a follow-up for Delegated or Pending work. |
+| Native editor and forms | Assign a hotkey to **EMOS: Focus navigation** to reach the Inbox toolbar. **Esc** there returns to writing. **Cmd+Enter** on macOS or **Ctrl+Enter** elsewhere confirms a task or transfer form. |
 
-## Inbox and Structured Inbox
+## Vault files, settings and recovery
 
-Write directly in the note using your usual Obsidian shortcuts, links, lists and checkboxes. Obsidian saves your changes. The structured tab refreshes after each save.
+| Default location | Contents |
+| --- | --- |
+| `EMOS/Inbox.md` | Native capture note used by both Inbox views. |
+| `EMOS/Projects/<title>.md` | One file per project with YAML properties, notes and Markdown checkboxes. File name collisions get a date suffix, then a number if needed. |
+| `EMOS/Projects/@Tasks.md` | Active and completed standalone task blocks. Archiving moves completed blocks to `EMOS/Projects/Completed/Tasks/YYYY-MM.md`. |
+| `EMOS/Areas/` | Area notes. You can create one manually with the text property `emos_type: area`. |
+| `EMOS/Weeks/YYYY-Www.md` | Weekly notes for routed Inbox entries and exported reviews. |
+| `EMOS/Planning/` | JSON files for weekly commitments, task details and completion records. Include this folder in vault backups and sync. |
+| `EMOS/Backups/` | Snapshots for operations such as bulk reordering, Area assignment and legacy migration. |
+| `.obsidian/plugins/emos/data.json` | Local settings, Inbox index and the recovery plan for an interrupted operation. |
 
-```markdown
-### Work
-- Client portal
-  - Check the release notes
-  - [ ] Reproduce the issue
-  - [ ] Contact support
-- Waiting for a reply
+You can edit project notes and checkboxes in Markdown. Keep the YAML properties, EMOS section markers, status tags and block IDs. Use one checkbox per task without nesting inside a project task section. Obsidian's automatic internal link updates help keep links current when project files move.
 
-### Admin
-- [ ] Approve invoices
+The settings let you choose the Inbox file and the projects, weekly notes, planning and Areas folders. Changing the Areas folder copies existing Areas. Other path changes leave the existing files at their previous locations.
+
+<details>
+<summary>Interrupted transfers, order backups and older vaults</summary>
+
+- **Resume** retries a pending operation. **Compare** shows expected and current content. If you discard the recovery plan, inspect both files before routing the same entry again.
+- A bulk rank change shows a preview and creates an order backup. **Restore order from the last backup** restores positions while keeping current notes and task text. **Rebuild index** reloads vault files and retries project organization.
+- EMOS reads project schemas 1 and 2. New projects use schema 2. The legacy Inbox conversion backs up the original before removing old entry wrappers. **Recover previous inbox draft** previews a saved draft from version 0.3 if one exists.
+- **Upgrade legacy projects to English headings** previews the template changes and backs up the originals. **Restore pre-upgrade projects** restores files that still match the upgraded versions. If a file changed afterward, compare it with its backup.
+- Vault sync is managed separately. Let changes finish syncing before editing the same files on another device. If a task changed while EMOS was offline, Planning can ask you to confirm its completion date.
+
+</details>
+
+## Build from source
+
+Use Git, Node.js 22 or later, npm and an Obsidian desktop vault. For development, open a terminal **at the root of a test vault** and run the following in a POSIX shell. Cloning into the vault's plugin directory puts the compiled file where Obsidian loads it.
+
+```sh
+mkdir -p .obsidian/plugins
+git clone https://github.com/amidevtech/emos.git .obsidian/plugins/emos
+cd .obsidian/plugins/emos
+npm ci
+npm run build
 ```
 
-This example produces three cards. Headings from `#` through `######` separate sections and never become cards. Each top-level bullet starts a new card. Indented notes and checkboxes stay with their parent. A standalone paragraph also becomes a card. Blank lines separate paragraphs. Properties, fenced code blocks and standalone comments are ignored.
+If you already have a checkout, run the last two commands from its root. The build type-checks TypeScript and bundles `src/main.ts` into `main.js`. For a checkout outside a vault, copy the resulting `main.js` together with `manifest.json` and `styles.css` into your test vault's `.obsidian/plugins/emos/`. Enable EMOS and run **EMOS: Open Matrix** from the command palette to verify the installation.
 
-- **Send to matrix** on the first card previews a project with two tasks and a note. Review the title, quadrant and task list. Completed checkboxes retain their status.
-- **Add to project** sends the entry to an existing active project.
-- **Send to weekly note** moves the whole outline to the ISO week of capture. Entries appear as bullets under one date heading per day. EMOS removes the selected block from Inbox only after verifying the destination. Section headings remain in place.
-- **Edit** opens the note at that entry. **Skip** advances to the next card without changing the note.
+| Command in the plugin directory | Purpose |
+| --- | --- |
+| `npm run dev` | Watch source files and rebuild on save. Toggle EMOS off and on in Obsidian to load the rebuilt bundle. |
+| `npm test` | Run workflow and regression tests against an in-memory vault. |
+| `npm run lint` | Check the plugin source with ESLint. |
+| `npm run build` | Type-check and create the minified production bundle. |
 
-For plain Markdown, EMOS records the local time when it first sees a saved entry. The local index in `data.json` stores fingerprints, line numbers, timestamps and IDs. Moving an unchanged entry or editing it in place usually preserves its date. Simultaneous moves and edits, identical entries, or deleting this index can affect date matching. If EMOS is disabled while writing, new entries receive the date of the next scan.
+For a release, tag the version exactly as it appears in `manifest.json` and attach the three runtime files as individual assets. The matrix screenshot for the directory listing is `docs/screenshots/matrix.png`. [Obsidian's plugin submission guide](https://docs.obsidian.md/plugins/releasing/submit-plugin)
 
-## Files and compatibility
+## License
 
-New installations use `EMOS/Inbox.md`, `EMOS/Projects/` and `EMOS/Weeks/`. Existing vaults keep their configured locations. Changing paths in settings does not move files. Each project is one Markdown file. Version 0.5 reads schema 1 and 2. New projects use schema 2 with English template headings.
-
-Project files use the project title. If the filename is already taken in either folder, EMOS appends the local creation date, then a number for further collisions on that day. Closing a project moves its file into **Completed** under your projects folder. Reopening moves it back. Finishing a task leaves it with its project until you close the whole project.
-
-On indexing, EMOS removes old matching ID suffixes from project filenames and sorts files between these two folders using the project state. Other subfolders are left alone. Moves use Obsidian’s file manager. Enable automatic internal link updates in Obsidian to keep links current. Use **Rebuild index** to retry a failed move.
-
-On first opening Inbox through EMOS, the plugin backs up a legacy Inbox to `EMOS/Backups/<id>/inbox-original.txt`, verifies the backup and removes the old entry wrappers. It keeps existing capture dates. If the blocks cannot be matched safely, review the original note or use **Split into … entries** on a legacy list. If an unsaved draft from v0.3 exists, use **Recover previous inbox draft** to preview and append it.
-
-**Upgrade legacy projects to English headings** previews the template changes before saving a backup to `EMOS/Backups/`. It leaves folder names and your own text alone. **Restore pre-upgrade projects** restores files that still match the upgraded versions. If any file has changed, compare it with the backup first. Newer unsupported schemas are excluded from board edits.
-
-## Recovery
-
-- **Resume** retries an interrupted operation. **Compare** shows the current and expected text. Accept an existing result only after verifying its contents. **Discard recovery plan** keeps existing files and removes the recovery metadata. Check for duplicates before routing the same entry again.
-- An interrupted transfer leaves a local recovery plan with file snapshots and source checksums in `data.json`. Keep it until the transfer finishes. Older transfers may also have an Inbox comment. If that comment arrives without its local plan, review the files manually.
-- Bulk reordering requires review and creates a JSON backup. **Restore order from the last backup** restores positions while keeping the current notes and tasks. **Rebuild index** reloads your files.
-- EMOS works offline. Vault sync is separate. Avoid simultaneous editing on multiple devices and keep backups. Check unusual relative links after moving content.
-
-## Development
-
-Use Node.js 22+ and npm. Run `npm ci`, then `npm run dev` for watch mode or `npm run build` for release files. Run `npm test` and `npm run lint` before releasing. Automated tests use an in-memory vault. Desktop UI, keyboard navigation, theme compatibility and real sync behavior also require manual testing.
-## Weekly planning
-
-In **Settings → EMOS → Areas**, add and order your roles. Tasks inherit their project's area, with an optional override in the task form.
-
-1. Open **Week** and choose a week. Each Area has **Available tasks** and **Planned this week** lanes in Matrix priority order. Drag a task across Areas to reassign it. Drop it in the weekly lane to schedule it, or in the available lane to remove it from this week. Use **Add to week**, **Remove from week** or **Set day**. Changes save immediately. Completed tasks stay visible in the selected week.
-2. Open **Today** for scheduled tasks, follow-ups and overdue work. On a focused task, use **W** for the week, **T** for today, **P** for a date and **X** to complete. **Plan selected task** opens the date controls.
-3. Open **Review** for completed and unfinished tasks by Area. Move unfinished tasks to the next week or remove them before closing the week. Closed completion records retain their original labels. Export uses a preview.
-
-Use **Structured Inbox → Add to project → Note** or **Add note** in project details to append dated Markdown without creating a task.
-
-Include the configured planning folder (default `EMOS/Planning`) in vault backups and sync, including JSON files. Projects use optional `emos_area`. Keep task IDs intact. If a write conflicts, inspect **Compare** before resuming. Switching folders leaves files at their previous locations.
-Area definitions are Obsidian Markdown notes in `EMOS/Areas/` (configurable in **Areas Folder**). Create one in settings, or create a note there and add the text property `emos_type` with value `area`. EMOS supplies its stable ID and uses the filename as the default name. Write freely in its body and add project links such as `[[FCM Pen Tests]]`. Assigning a project through EMOS writes a clickable `emos_area_link` property in the project and makes it visible in the area's Obsidian backlinks.
+EMOS is distributed under the [Zero-Clause BSD license](./LICENSE).
