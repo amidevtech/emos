@@ -279,7 +279,7 @@ export class Board extends ItemView {
         person.onchange = () => {
           this.person = person.value;
           this.draw();
-          this.focusFirst();
+          this.contentEl.querySelector<HTMLSelectElement>('select[aria-label="Person"]')?.focus();
         };
         f.selectedIndex = this.scopeFilter;
         f.onchange = () => {

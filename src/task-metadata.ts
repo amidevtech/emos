@@ -43,6 +43,8 @@ export function taskMetadataLines(detail: Detail | undefined) {
   return (Object.keys(labels) as (keyof Detail)[]).flatMap((key) => {
     const value = detail[key];
     if (value === null) return ["  - Area: Unassigned"];
+    if (value === "" && (key === "owner" || key === "reason" || key === "follow"))
+      return ["  - " + labels[key] + ': ""'];
     if (!value?.length) return [];
     const text = Array.isArray(value) ? value.join(", ") : value;
     const encoded =

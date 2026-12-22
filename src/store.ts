@@ -16,8 +16,9 @@ import {
   stripBlock,
   setSingleOrder,
 } from "./standalone";
-import { outline, taskInput } from "./rapid-log";
-import { areaFilePath, validDay, today, Planning } from "./planning";
+import { ownerFromText, ownerValue, readPeople } from "./people";
+import { outline, taskInput, type LogTask } from "./rapid-log";
+import { addWorkingDays, areaFilePath, validDay, today, Planning, type Detail } from "./planning";
 import { Repository } from "./repository";
 import {
   resumeJournal,
@@ -991,6 +992,29 @@ export class Store extends Repository {
     }
     this.emit();
   }
+  private routeTask(
+    task: LogTask, path: string, day: string, people: ReturnType<typeof readPeople>,
+    fields?: { owner: string; follow?: string },
+  ) {
+    const token = ownerFromText(task.title);
+    const value = fields?.owner ?? token;
+    const owner = value?.trim() ? ownerValue(this, value, this.c.inbox, path, people) : undefined;
+    const lane = owner && !task.done
+      ? this.c.columns.find((c) => this.c.roles[c.id] === "Delegated")?.id ?? todo.id
+      : todo.id;
+    const follow = owner && !task.done
+      ? (fields?.follow ?? addWorkingDays(day, 3)) || undefined
+      : undefined;
+    check(!follow || validDay(follow), "Enter a valid follow-up date");
+    const detail: Detail | undefined = owner
+      ? { owner, since: task.done ? undefined : day, follow }
+      : undefined;
+    return {
+      ...task,
+      title: token ? task.title : this.relocate(task.title, path),
+      lane, detail,
+    };
+  }
   async route(
     e: Entry,
     kind: string,
@@ -999,6 +1023,7 @@ export class Store extends Repository {
     tasks: string[],
     target?: Project,
     area = "",
+    delegation?: { owner: string; follow?: string },
   ) {
     this.guard(target);
     const current = this.items.find((x) => x.id === e.id && x.raw === e.raw);
@@ -1024,11 +1049,10 @@ export class Store extends Repository {
         selected.length,
         "Keep at least one task, or move this entry as a single task.",
       );
-    const relocateTasks = (destination: string) =>
-      selected.map((t) => ({
-        ...t,
-        title: this.relocate(t.title, destination),
-      }));
+    const day = today();
+    const people = kind === "week" || kind === "note" ? [] : readPeople(this);
+    const initialTasks = (path: string) => selected.map((task) => this.routeTask(task, path, day, people));
+    const singleTask = (path: string) => this.routeTask({ title, done: log.done }, path, day, people, delegation);
     let path: string, before: string | null, after: string;
     let weeklyItem: string | undefined;
     if (kind === "single" && !target) {
@@ -1039,6 +1063,7 @@ export class Store extends Repository {
           !this.workItems.some((p) => p.tasks.some((t) => t.id === e.id)),
         "Check standalone task file",
       );
+      const task = singleTask(path);
       const block = taskBlock(
         {
           id: uid(),
@@ -1048,9 +1073,9 @@ export class Store extends Repository {
           at: e.at,
           completed: log.done ? today() : undefined,
         },
-        taskLine(this.relocate(title, path), e.id, 0, log.done),
+        taskLine(task.title, e.id, task.lane, log.done),
         this.relocate(note, path),
-        area ? { area: this.plan.areaReference(area) } : undefined,
+        { ...task.detail, ...(area ? { area: this.plan.areaReference(area) } : {}) },
       );
       after = insertBlock(before ?? emptyTasks, block, log.done);
       readSingles(path, after);
@@ -1071,15 +1096,13 @@ export class Store extends Repository {
       check(!target.closed);
       path = target.path;
       before = target.raw;
-      title = this.relocate(title, path);
       note = this.relocate(note, path);
       after = linesOf(before, (l) => {
-        const incoming = group
-          ? relocateTasks(path)
-          : [{ title, done: log.done }];
-        const rows = incoming.map((t, i) =>
-          taskLine(t.title, i === 0 ? e.id : uid(), 0, t.done),
-        );
+        const incoming = group ? initialTasks(path) : [singleTask(path)];
+        const rows = incoming.flatMap((t, i) => [
+          taskLine(t.title, i === 0 ? e.id : uid(), t.lane, t.done),
+          ...taskMetadataLines(t.detail),
+        ]);
         l.splice(target.last, 0, ...rows);
         const heading = Math.max(
           l.lastIndexOf("## Tasks", target.first),
@@ -1113,7 +1136,7 @@ export class Store extends Repository {
         note,
         q,
         position(list, list.length) ?? Number.MAX_SAFE_INTEGER,
-        kind === "single" ? [{ title, done: log.done }] : relocateTasks(path),
+        initialTasks(path),
       );
     }
     if (area && !target && kind !== "week" && kind !== "single")
@@ -1125,10 +1148,7 @@ export class Store extends Repository {
       source: e,
       weeklyItem,
       noteProject: kind === "note" ? target?.id : undefined,
-      operation:
-        area && !target && kind !== "week" && kind !== "single"
-          ? uid()
-          : undefined,
+      operation: uid(),
       writes: [
         { path, before, after },
         ...(area && !target && kind !== "week" && kind !== "single"

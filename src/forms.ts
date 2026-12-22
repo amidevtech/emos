@@ -14,7 +14,7 @@ import {
 import { taskPlanning } from "./planning-controls";
 import { addWorkingDays, today } from "./planning";
 import { delegationDetail } from "./delegation";
-import { knownPeople, ownerValue, personIn } from "./people";
+import { knownPeople, ownerFromText, ownerValue, personIn, readPeople } from "./people";
 import type { Store } from "./store";
 export function btn(
   el: HTMLElement,
@@ -42,7 +42,7 @@ export function select(el: HTMLElement, items: string[], value = 0) {
 }
 // Dialog submissions can replace the original DOM nodes before the modal closes.
 function returnFocus(origin?: HTMLElement | null) {
-  const active = origin ?? activeDocument.activeElement as HTMLElement | null;
+  const active = origin ?? (activeDocument.activeElement as HTMLElement | null);
   const root = active?.closest<HTMLElement>(
     ".emos-root, .emos-detail, .emos-editor-nav",
   );
@@ -214,6 +214,8 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
   };
   input.focus();
 }
+const missingPerson = (s: Store) => "No note in " + s.c.people + ". Saved as plain text.";
+
 export function ownerInput(s: Store, el: HTMLElement, value: string, sourcePath: string) {
   const input = el.createEl("input", { type: "text" });
   input.value = value;
@@ -224,12 +226,12 @@ export function ownerInput(s: Store, el: HTMLElement, value: string, sourcePath:
   for (const person of knownPeople(s))
     list.createEl("option", { value: person.label });
   const hint = el.createEl("small", {
-    text: "No note in " + s.c.people + ". Saved as plain text.",
+    text: missingPerson(s),
   });
   const refresh = () => hint.toggle(!!input.value.trim() && !personIn(s, input.value, sourcePath).path);
   input.addEventListener("input", refresh);
   refresh();
-  return { input, hint, refresh };
+  return { input, refresh };
 }
 
 export function delegationDialog(
@@ -358,22 +360,59 @@ export function route(
   const help = el.createEl("small", {
     text: "One task per line. Use [X] for completed tasks. Other lines stay in the project notes.",
   });
+  const tagHelp = el.createEl("small", { text: "Lines with @name are delegated to that person." });
+  const unknownLine = el.createEl("small", { text: missingPerson(s) });
+  const ownerFields = kind === "week" ? null : el.createDiv("emos-form");
+  const owner = ownerFields && ownerInput(s, ownerFields, "", s.c.inbox);
+  const follow = ownerFields?.createEl("input", { type: "date" });
+  if (follow) {
+    follow.value = addWorkingDays(today(), 3);
+    caption(follow, "Follow up");
+  }
+  const taskLines = () => tasks.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  let ownerChanged = false;
+  let suggested = "", suggestedToken = "";
+  const fromTitle = () => {
+    if (!owner || ownerChanged) return;
+    suggestedToken = ownerFromText(title.value) ?? "";
+    const person = personIn(s, suggestedToken, s.c.inbox);
+    suggested = person.path ? person.label : suggestedToken;
+    owner.input.value = suggested;
+    owner.refresh();
+  };
+  const showFollow = () => follow?.parentElement?.toggle(!!owner?.input.value.trim() && !log.done);
+  const group = () => actions?.selectedIndex === 1 || (kind === "add" && log.kind === "project");
+  const refreshLineHint = () => {
+    const shown = !dest?.selectedIndex && group();
+    const index = shown ? readPeople(s) : [];
+    unknownLine.toggle(shown && taskLines().some((line) => {
+      const token = ownerFromText(line);
+      return !!token && !personIn(s, token, s.c.inbox, index).path;
+    }));
+  };
+  tasks.oninput = refreshLineHint;
+  title.oninput = () => {
+    fromTitle();
+    showFollow();
+  };
+  if (owner) owner.input.oninput = () => {
+    ownerChanged = true;
+    showFollow();
+  };
+  fromTitle();
   const refresh = () => {
-    const active =
-      actions?.selectedIndex === 1 ||
-      (kind === "add" && log.kind === "project");
+    const active = kind !== "week" && !dest?.selectedIndex;
+    const project = active && group();
     titleLabel.textContent = actions?.selectedIndex
       ? "Project title"
       : "Task title";
-    if (dest?.selectedIndex) {
-      tasks.parentElement!.hide();
-      help.hide();
-      title.parentElement!.hide();
-      return;
-    }
-    tasks.parentElement!.toggle(active);
-    help.toggle(active);
-    title.parentElement!.toggle(kind !== "week" && !(kind === "add" && active));
+    tasks.parentElement!.toggle(project);
+    help.toggle(project);
+    tagHelp.toggle(project);
+    refreshLineHint();
+    ownerFields?.toggle(active && !project);
+    showFollow();
+    title.parentElement!.toggle(active && !(kind === "add" && project));
   };
   refresh();
   if (dest) dest.onchange = refresh;
@@ -398,12 +437,13 @@ export function route(
           : kind,
       title.value.trim(),
       choice.selectedIndex,
-      tasks.value
-        .split(/\r?\n/)
-        .map((x) => x.trim())
-        .filter(Boolean),
+      taskLines(),
       target,
       area?.value,
+      owner && !group() && !dest?.selectedIndex ? {
+        owner: !ownerChanged && owner.input.value === suggested ? suggestedToken : owner.input.value,
+        follow: follow?.value,
+      } : undefined,
     );
     if (after) window.requestAnimationFrame(after);
   });

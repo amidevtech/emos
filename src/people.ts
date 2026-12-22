@@ -7,6 +7,14 @@ const basename = (path: string) => path.split("/").at(-1)!.replace(/\.md$/i, "")
 const normal = (text: string) =>
   text.trim().normalize("NFC").replace(/\s+/gu, " ").toLowerCase();
 
+export function ownerFromText(text: string): string | undefined {
+  for (const [mention] of text.matchAll(/(?<![^\s(])@(?:\[\[[^\]\n]+\]\]|[\p{L}\p{N}_.-]+)/gu)) {
+    const owner = mention.replace(/[.,:]+$/u, "");
+    if (owner.length > 1) return owner;
+  }
+  return undefined;
+}
+
 export function peopleIndex(entries: { path: string; aliases: string[] }[]): PersonNote[] {
   return entries
     .map(({ path, aliases }) => ({
@@ -69,8 +77,8 @@ export function storeOwner(value: string, person: Person, linkText?: (path: stri
   return person.path ? "[[" + (linkText?.(person.path) || person.label) + "]]" : value;
 }
 
-export function ownerValue(s: Store, value: string, sourcePath: string, destination = sourcePath) {
-  return storeOwner(value, personIn(s, value, sourcePath), (path) => {
+export function ownerValue(s: Store, value: string, sourcePath: string, destination = sourcePath, index = readPeople(s)) {
+  return storeOwner(value, personIn(s, value, sourcePath, index), (path) => {
     const file = s.file(path);
     return file && s.app.metadataCache?.fileToLinktext(file, destination, true) || undefined;
   });

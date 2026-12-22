@@ -20,7 +20,11 @@ export abstract class Repository {
   decode(path: string, raw: string) {
     return parse(path, raw, (s) => parseYaml(s) as Record<string, unknown>);
   }
+  private writable(path: string) {
+    check(path !== this.c.people && !path.startsWith(this.c.people + "/"), "The people folder is read-only");
+  }
   async ensure(path: string) {
+    this.writable(path);
     let dir = "";
     for (const part of path.split("/").slice(0, -1)) {
       dir = dir ? dir + "/" + part : part;
@@ -29,6 +33,7 @@ export abstract class Repository {
     }
   }
   async write({ path, before, after, removeArea, retireProject }: Write) {
+    this.writable(path);
     check(
       this.alive &&
         normalizePath(path) === path &&

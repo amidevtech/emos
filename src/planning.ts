@@ -837,6 +837,10 @@ export class Planning {
     check(p.tasks.includes(t) && (t.id || !p.single));
     validateDetail(d);
     const detail = { ...d };
+    const legacy = this.details.get(p.id)?.[t.id];
+    // An empty value shadows the older file until the legacy details are migrated.
+    for (const key of ["owner", "reason", "follow"] as const)
+      if (legacy?.[key] && !detail[key]) detail[key] = "";
     if (!p.single) delete detail.area;
     else if (detail.area) detail.area = this.areaReference(this.resolveArea(detail.area, p.path) || detail.area);
     const raw = t.id ? p.raw : linesOf(p.raw, (lines) => {

@@ -1,4 +1,4 @@
-import { readTaskMetadata } from "./task-metadata";
+import { readTaskMetadata, taskMetadataLines } from "./task-metadata";
 import type { Detail } from "./planning";
 import type { LogTask } from "./rapid-log";
 export const groups = ["Do first", "Schedule", "Delegate", "Don't do"];
@@ -168,7 +168,7 @@ export function createProject(
   note: string,
   q: number,
   rank: number,
-  tasks: (string | LogTask)[],
+  tasks: (string | (LogTask & { lane?: Lane; detail?: Detail }))[],
 ) {
   check(title.trim() && !/[\r\n]/.test(title), "Enter a title");
   return [
@@ -189,8 +189,11 @@ export function createProject(
     "",
     "## Tasks",
     "",
-    ...tasks.map((t) =>
-      typeof t === "string" ? taskLine(t) : taskLine(t.title, uid(), 0, t.done),
+    ...tasks.flatMap((t) =>
+      typeof t === "string" ? [taskLine(t)] : [
+        taskLine(t.title, uid(), t.lane, t.done),
+        ...taskMetadataLines(t.detail),
+      ],
     ),
     "",
   ].join("\n");

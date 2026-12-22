@@ -1719,7 +1719,7 @@ test("1:1 prep combines read-only notes, owned tasks and completion history", as
   const personNote = "---\ntitle: ignored\n---\n- [ ] Ask about budget\n  - [ ] Nested\n- [x] Done\n```\n- [ ] Example\n```\n- [ ] Second item";
   assert.deepEqual(M.personOpenItems(personNote), ["Ask about budget", "Second item"]);
   const { id } = await add(s, "Checkout reliability", 0, [
-    "Review test plan", "Follow up on rollout", "Assign alert owners", "Feedback for @Joanna",
+    "Review test plan", "Follow up on rollout", "Assign alert owners", "Feedback for [[Joanna Milczarska]]",
     "Blocked with Joanna", "Undated action", "An old completion",
   ]);
   const project = () => s.workItems.find((p) => p.id === id);
@@ -1756,7 +1756,7 @@ test("1:1 prep combines read-only notes, owned tasks and completion history", as
   assert(text.indexOf("Follow up on rollout") < text.indexOf("Review test plan"));
   assert(text.indexOf("Review test plan") < text.indexOf("Undated action"));
   assert.match(text, /Checkout reliability#\^emos-[\w-]+\|Review test plan\]\] · Checkout reliability · TODO · follow up [\d-]+ · waiting for: Sign-off/);
-  assert.match(text, /### To discuss[\s\S]*Feedback for @Joanna[\s\S]*Blocked with Joanna/);
+  assert.match(text, /### To discuss[\s\S]*Feedback for Joanna Milczarska[\s\S]*Blocked with Joanna/);
   assert.match(text, /### Done since [\d-]+\n- Assign alert owners/);
   assert.match(text, /Joanna confirmed the environment is ready/);
   assert.match(text, /Weekly with @Joanna/);
@@ -1845,4 +1845,209 @@ test("attention counts inbox items strictly older than three local days", () => 
   s.items = ["2026-12-18", "2026-12-19", "2026-12-02", "2026-12-20"]
     .map((date) => ({ at: date + "T23:59:00+01:00" }));
   assert.deepEqual(M.attention(s, "2026-12-22").oldInbox, { count: 2, oldest: "2026-12-02" });
+});
+
+test("@ capture finds the first Unicode token or wiki link and skips email addresses", () => {
+  for (const [text, owner] of [
+    ["@Joanna, review @Ola", "@Joanna"],
+    ["Discuss (@Łukasz.)", "@Łukasz"],
+    ["Ask @Bartosz_Pater: soon", "@Bartosz_Pater"],
+    ["@[[EMOS/People/Joanna Milczarska#Notes|Joanna]] review", "@[[EMOS/People/Joanna Milczarska#Notes|Joanna]]"],
+    ["bartosz@fluke.com and @Ola", "@Ola"],
+    ["bartosz@fluke.com", undefined],
+    ["No owner", undefined],
+  ]) assert.equal(M.ownerFromText(text), owner);
+});
+
+test("routing tagged standalone tasks uses configured delegated roles and keeps the original title", async () => {
+  const { s, files } = setup();
+  const people = defaults.people;
+  files.set(people + "/Joanna Milczarska.md", "# Joanna");
+  files.set(people + "/Łukasz Bąk.md", "# Łukasz");
+  const id = "column-" + "c".repeat(32);
+  s.data.config = {
+    ...defaults, columns: [{ id, name: "Assigned" }, ...defaults.columns],
+    roles: { ...defaults.roles, [id]: "Delegated" },
+  };
+  const day = M.today();
+  const inputs = [
+    ["@Joanna review test plan", "[[Joanna Milczarska]]"],
+    ["@Nobody ask about budget", "@Nobody"],
+    ["@[[Joanna Milczarska]] review handover", "[[Joanna Milczarska]]"],
+    ["@Łukasz review test plan", "[[Łukasz Bąk]]"],
+    ["Email joanna@example.com", undefined],
+  ];
+  for (const [title, owner] of inputs) {
+    await s.capture("- " + title);
+    await s.route(s.items[0], "single", title, 1, []);
+    const { tasks: [t] } = s.kanbanItems.find((p) => p.title === title);
+    assert.equal(t.lane, owner ? id : 0);
+    assert.equal(t.title, title);
+    assert.equal(t.detail?.owner, owner);
+    assert.equal(t.detail?.follow, owner ? M.addWorkingDays(day, 3) : undefined);
+  }
+  await s.capture("- @Joanna wait for a reply");
+  await s.route(s.items[0], "single", "@Joanna wait for a reply", 1, [], undefined, "", {
+    owner: "", follow: "",
+  });
+  assert.equal(s.kanbanItems.find((p) => p.title.endsWith("wait for a reply")).tasks[0].detail, undefined);
+  await s.capture("- @Joanna optional follow-up");
+  await s.route(s.items[0], "single", "@Joanna optional follow-up", 1, [], undefined, "", {
+    owner: "@Joanna", follow: "",
+  });
+  const explicit = s.kanbanItems.find((p) => p.title.endsWith("optional follow-up")).tasks[0];
+  assert.equal(explicit.detail.owner, "[[Joanna Milczarska]]");
+  assert.equal(explicit.detail.follow, undefined);
+  s.data.config = { ...s.c, roles: {} };
+  await s.capture("- @Joanna no delegated column");
+  await s.route(s.items[0], "single", "@Joanna no delegated column", 1, []);
+  const fallback = s.kanbanItems.find((p) => p.title.endsWith("no delegated column")).tasks[0];
+  assert.equal(fallback.lane, 0);
+  assert.equal(fallback.detail.owner, "[[Joanna Milczarska]]");
+  await rebuildFromFiles(s, files);
+  assert.equal(s.kanbanItems.find((p) => p.title === inputs[0][0]).tasks[0].detail.owner, inputs[0][1]);
+});
+
+test("project creation and append delegate each open tagged task and retain completed owners", async () => {
+  const { s, files } = setup();
+  files.set(defaults.people + "/Ola.md", "# Ola");
+  files.set(defaults.people + "/Joanna Milczarska.md", "# Joanna");
+  const p = await add(s, "Mixed project", 1, [
+    "@Joanna review", "Ordinary task", "[x] @Ola done", "Write to ola@example.com",
+  ]);
+  assert.deepEqual(p.tasks.map((t) => [t.title, t.lane, t.done, t.detail?.owner]), [
+    ["@Joanna review", 1, false, "[[Joanna Milczarska]]"],
+    ["Ordinary task", 0, false, undefined],
+    ["@Ola done", 0, true, "[[Ola]]"],
+    ["Write to ola@example.com", 0, false, undefined],
+  ]);
+  assert.equal(p.tasks[2].detail.follow, undefined);
+  await s.capture("- @[[Ola]] prepare agenda");
+  await s.route(s.items[0], "add", "@[[Ola]] prepare agenda", 0, [], p);
+  let current = s.active[0];
+  assert.equal(current.tasks[4].detail.owner, "[[Ola]]");
+  assert.equal(current.tasks[4].lane, 1);
+  await s.capture("- Notes\n  - [ ] @Ola first\n  - [x] @Joanna second");
+  await s.route(s.items[0], "add", "Notes", 0, ["@Ola first", "[x] @Joanna second"], current);
+  current = s.active[0];
+  assert.deepEqual(current.tasks.slice(-2).map((t) => [t.lane, t.done, t.detail.owner]), [
+    [1, false, "[[Ola]]"], [0, true, "[[Joanna Milczarska]]"],
+  ]);
+});
+
+test("delegated route recovers from interrupted source cleanup without losing owner metadata", async () => {
+  const { s, files } = setup();
+  files.set(defaults.people + "/Joanna Milczarska.md", "---\naliases: [Joanna]\n---\n# Joanna");
+  await s.capture("- @Joanna review test plan");
+  const source = s.items[0];
+  const process = s.vault.process;
+  s.vault.process = (file, edit) => {
+    if (file.path === defaults.inbox && files.has(s.tasksPath)) throw Error("offline");
+    process(file, edit);
+  };
+  await assert.rejects(s.route(source, "single", "@Joanna review test plan", 1, []), /offline/);
+  const journal = structuredClone(s.data.pending);
+  assert.equal(journal.writes.length, 1);
+  assert.match(journal.writes[0].after, /Owner: \[\[Joanna Milczarska\]\]/);
+  assert.equal(s.items.length, 1);
+  const restarted = setup();
+  for (const [path, content] of files) restarted.files.set(path, content);
+  restarted.s.data.pending = journal;
+  restarted.s.data.inboxIndex = structuredClone(s.data.inboxIndex);
+  await rebuildFromFiles(restarted.s, restarted.files);
+  await restarted.s.resume();
+  assert.equal(restarted.s.data.pending, undefined);
+  assert.equal(restarted.s.items.length, 0);
+  const [{ p, t }] = M.todaySections(restarted.s, M.addWorkingDays(M.today(), 3))[0].tasks;
+  assert.equal(p.q, 1);
+  assert.equal(t.id, source.id);
+  assert.equal(t.lane, 1);
+  assert.equal(t.detail.owner, "[[Joanna Milczarska]]");
+});
+
+test("people files cannot be created or changed by Store writes", async () => {
+  const { s, files } = setup();
+  const path = defaults.people + "/Joanna.md";
+  await assert.rejects(s.ensure(path), /read-only/);
+  await assert.rejects(s.write({ path, before: null, after: "# Joanna" }), /read-only/);
+  files.set(path, "# Joanna");
+  await assert.rejects(s.write({ path, before: "# Joanna", after: "Edited" }), /read-only/);
+  assert.equal(files.get(path), "# Joanna");
+});
+
+test("clearing delegation fields shadows legacy details through migration", async () => {
+  const { s } = setup();
+  const p = await add(s, "Old metadata", 0, ["Confirm escalation"]);
+  const t = p.tasks[0];
+  const key = "tasks/" + p.id;
+  await s.write(s.plan.write(key, {
+    tasks: { [t.id]: { owner: "Joanna", reason: "Sign-off", follow: "2026-12-22" } },
+  }));
+  assert.equal(s.plan.detail(p, t).owner, "Joanna");
+  await s.plan.setDetail(p, t, { owner: undefined, reason: undefined, follow: undefined });
+  const current = () => s.workItems.find((item) => item.id === p.id);
+  assert.equal(s.plan.detail(current(), current().tasks[0]).owner, "");
+  await s.plan.migrateTaskDetails();
+  assert.deepEqual(current().tasks[0].detail, { owner: "", reason: "", follow: "" });
+});
+
+test("capture through follow-up, 1:1, and Friday review survives reindexing", async () => {
+  const { s, files } = setup();
+  const joannaPath = defaults.people + "/Joanna Milczarska.md";
+  const marekPath = defaults.people + "/Marek Kuzmicki.md";
+  files.set(joannaPath, "- [ ] Ask about conference budget");
+  files.set(marekPath, "# Marek");
+  files.set(defaults.people + "/Adrianna.md", "# Adrianna");
+  s.app.metadataCache = {
+    getFileCache: (file) => file.path === joannaPath ? { frontmatter: { aliases: ["Jo"] } } : undefined,
+    getFirstLinkpathDest: (link) => [joannaPath, marekPath]
+      .map((path) => ({ path })).find((file) => file.path.endsWith("/" + link + ".md")),
+    fileToLinktext: (file) => file.path.split("/").at(-1).slice(0, -3),
+  };
+  await s.capture("- @Joanna review test plan for 3.2\n- Agree on escalation owner");
+  const [review, escalation] = s.items;
+  await s.route(review, "single", M.outline(review.text).title, 1, []);
+  await s.route(escalation, "single", M.outline(escalation.text).title, 1, []);
+  const locate = (id) => {
+    const p = s.kanbanItems.find((item) => item.tasks.some((task) => task.id === id));
+    return { p, t: p.tasks.find((task) => task.id === id) };
+  };
+  const day = M.today(), due = M.addWorkingDays(day, 3), w = week(day);
+  let { p, t } = locate(escalation.id);
+  await s.task(p, t.title, t, 4);
+  ({ p, t } = locate(escalation.id));
+  await s.plan.setDetail(p, t, M.delegationDetail(s.plan.detail(p, t), {
+    owner: M.ownerValue(s, "Marek", p.path), reason: "Decision", follow: due,
+  }, true, false, day));
+  assert.deepEqual(new Set(M.todaySections(s, due)[0].tasks.map(({ t }) => t.id)),
+    new Set([review.id, escalation.id]));
+  ({ p, t } = locate(review.id));
+  await s.plan.setDetail(p, t, M.delegationDetail(s.plan.detail(p, t), {
+    follow: due,
+  }, true, true, due));
+  ({ p, t } = locate(review.id));
+  assert.equal(s.plan.detail(p, t).follow, M.addWorkingDays(due, 3));
+  assert.deepEqual(s.plan.detail(p, t).contacts, [due]);
+  assert.equal(M.todaySections(s, due)[0].tasks.length, 1);
+  const index = M.readPeople(s);
+  const joanna = M.resolvePerson("Jo", index);
+  const prep = M.oneOnOnePrep(s, joanna, M.shift(day, -14), due, {
+    index, personNote: await s.read(joannaPath),
+  });
+  assert.match(prep, /Ask about conference budget/);
+  assert.match(prep, /@Joanna review test plan for 3.2/);
+  await add(s, "No next action", 0, []);
+  assert.equal(M.attention(s, day).projects[0].title, "No next action");
+  for (const id of [review.id, escalation.id]) {
+    const { p, t } = locate(id);
+    await s.plan.choose(p, t, w, { day });
+  }
+  await s.plan.carryOver(w);
+  M.checkWeekFinished(s, s.plan.get(w));
+  await s.plan.save({ ...s.plan.get(w), closed: M.stamp(), report: M.report(s.plan, M.weekStart(w)) });
+  await rebuildFromFiles(s, files);
+  assert(s.plan.get(w).closed);
+  assert.equal(s.plan.get(week(M.shift(M.weekStart(w), 7))).items.length, 2);
+  assert.equal(locate(review.id).t.detail.owner, "[[Joanna Milczarska]]");
+  assert.equal(locate(escalation.id).t.detail.owner, "[[Marek Kuzmicki]]");
 });
