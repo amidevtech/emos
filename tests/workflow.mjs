@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/people';export * from './src/delegation';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/people';export * from './src/delegation';export * from './src/today-view';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -1654,4 +1654,34 @@ test("delegation details preserve other metadata and survive a rebuild", async (
   await s.task(current(), p.title, current().tasks[0], 3);
   assert.equal(current().tasks[0].detail.follow, undefined);
   assert.deepEqual(current().tasks[0].detail.contacts, detail.contacts);
+});
+
+test("today shows each open task once in the first matching section", async () => {
+  const { s } = setup();
+  const day = "2026-12-23";
+  const make = async (title, q, lane, follow, scheduled) => {
+    const { id } = await add(s, title, q, [title]);
+    const current = () => s.workItems.find((p) => p.id === id);
+    await s.task(current(), title, current().tasks[0], lane);
+    if (follow) await s.plan.setDetail(current(), current().tasks[0], { follow });
+    if (scheduled)
+      await s.plan.choose(current(), current().tasks[0], week(scheduled), { day: scheduled });
+  };
+  await make("Due and scheduled", 1, 1, day, day);
+  await make("Due since last week", 3, 4, "2026-12-18");
+  await make("Due and higher priority", 0, 4, day);
+  await make("Doing and scheduled", 2, 3, undefined, day);
+  await make("Doing and overdue", 2, 3, undefined, "2026-12-21");
+  await make("Doing without a plan", 2, 3);
+  await make("Waiting for later", 2, 4, "2026-12-24");
+  await make("Done", 2, 5);
+  assert.deepEqual(M.todaySections(s, day).map(({ title, tasks }) => [
+    title, tasks.map(({ t }) => t.title),
+  ]), [
+    ["Follow-ups due", ["Due since last week", "Due and higher priority", "Due and scheduled"]],
+    ["Today", ["Doing and scheduled"]],
+    ["Overdue", ["Doing and overdue"]],
+    ["In progress", ["Doing without a plan"]],
+  ]);
+  assert.deepEqual(M.todaySections(s, day, "scheduled").map(({ tasks }) => tasks.length), [1, 1, 0, 0]);
 });

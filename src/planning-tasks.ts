@@ -15,6 +15,7 @@ export function taskList(
   w: string,
   empty: string,
   reviewing = false,
+  followUps = false,
 ) {
   if (!tasks.length) {
     el.createEl("p", { text: empty });
@@ -38,6 +39,7 @@ export function taskList(
           s.columnFor(t).name,
           item?.day,
           ...delegationMeta(s, p, t, people),
+          followUps && s.plan.detail(p, t).reason,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -46,6 +48,8 @@ export function taskList(
       if (t.done) card.createSpan({ text: "Completed" });
       else {
         const complete = () => s.action(() => s.task(p, t.title, t, 5));
+        if (followUps)
+          btn(card, "Followed up", () => delegationDialog(s, p, t, { contacted: true }), "mod-cta");
         if (weekly) {
           const checkbox = main.createEl("input", {
             type: "checkbox",

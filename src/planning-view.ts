@@ -63,12 +63,12 @@ export function planningView(
         submit(m, s, "Confirm", () => s.confirmDate(p, t, day.value));
       });
   }
-  if (state.mode === "Review" || plan.closed) {
-    review(el, s, start, plan, filter);
-    return;
-  }
   if (daily) {
     todayView(el, s, filter);
+    return;
+  }
+  if (state.mode === "Review" || plan.closed) {
+    review(el, s, start, plan, filter);
     return;
   }
   for (const item of plan.items) {

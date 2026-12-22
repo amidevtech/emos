@@ -728,9 +728,9 @@ export class Planning {
   booking(p: Project, t: Task) {
     return this.role(t) === "Calendar" ? this.detail(p, t).booking || "" : "";
   }
-  due(p: Project, t: Task) {
+  due(p: Project, t: Task, day = today()) {
     const d = this.detail(p, t);
-    return this.waiting(t) && !!d.follow && d.follow <= today();
+    return this.waiting(t) && !!d.follow && d.follow <= day;
   }
   async migrateTaskDetails() {
     this.s.guard();
