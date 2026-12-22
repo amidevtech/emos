@@ -432,15 +432,17 @@ export class Planning {
     if (item) {
       const skipped = { ...plan.skipped };
       delete skipped[id];
-      const items = plan.items.filter((i) => i.taskId !== t.id);
-      items.push({
+      const selection = {
         day: item.day,
         projectId: p.id,
         taskId: t.id,
         at,
         title: t.title,
         areaAtSelection: id,
-      });
+      };
+      const items = plan.items.some((i) => i.taskId === t.id)
+        ? plan.items.map((i) => i.taskId === t.id ? { ...i, day: item.day } : i)
+        : [...plan.items, selection];
       const deferred = { ...plan.deferred };
       delete deferred[p.id];
       writes.push(
@@ -535,12 +537,10 @@ export class Planning {
       if (key.startsWith("tasks/")) this.details.delete(key.slice(6));
       return;
     }
-    const d = readPlanningNote(raw) as {
-      schema: number;
+    const d = readPlanningNote(this, key, raw) as {
       events: Result[];
       tasks: Details;
     };
-    check(d.schema === 1, "Unsupported planning schema");
     if (key.startsWith("tasks/")) {
       check(record(d.tasks), "Invalid task detail map");
       for (const [id, v] of Object.entries(d.tasks)) {
@@ -804,7 +804,7 @@ export class Planning {
         ([k, r]) =>
           !areaFilePath(this.s.c.areasFolder, k) &&
           (this.s.errors.has(k) ||
-            JSON.stringify(readPlanningNote(r)).includes(JSON.stringify(id))),
+            JSON.stringify(readPlanningNote(this, k.slice(this.s.c.planning.length + 1, -3), r)).includes(JSON.stringify(id))),
       )
     );
   }

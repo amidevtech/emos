@@ -1366,7 +1366,8 @@ test("planning notes preserve user prose and survive reindexing", async () => {
   await s.plan.choose(p, t, w, {day});
   const content = files.get(path);
   assert.match(content, /## Planned tasks/);
-  assert.ok(content.includes(day + " · Unassigned · [["));
+  assert.match(content, new RegExp("### [A-Za-z]+, " + day + "\\n\\n- \\[\\["));
+  assert.ok(!content.startsWith("---"));
   assert.ok(content.includes("#^emos-" + t.id));
   assert.ok(content.endsWith("Ask about coverage.\n"));
   await s.plan.setDetail(p, t, {owner: "Alex", reason: "Coverage", follow: day, contacts: [day]});
@@ -1376,7 +1377,7 @@ test("planning notes preserve user prose and survive reindexing", async () => {
   assert.ok(details.includes("- Contacts: " + day));
   const updated = s.active[0];
   await s.task(updated, t.title, updated.tasks[0], 5);
-  assert.match(files.get(s.plan.path("events/" + w)), / · Completed · /);
+  assert.match(files.get(s.plan.path("events/" + w)), / \| Completed \| /);
   await s.plan.save({...s.plan.get(w), closed: M.stamp(), report: {results: s.plan.results(day, day)}});
   assert.match(files.get(path), /## Weekly review/);
   s.plan = new M.Planning(s);
@@ -1388,7 +1389,7 @@ test("planning notes preserve user prose and survive reindexing", async () => {
   assert.equal(s.plan.results(day, day)[0].task, t.id);
 });
 
-test("edited generated Markdown is retained once, including across restart", async () => {
+test("prose in the plan is retained once, including across restart", async () => {
   const {s, files} = setup(), p = await add(s), w = "2026-W52", t = p.tasks[0];
   await s.plan.choose(p, t, w, {day: ""});
   const path = s.plan.path("weeks/" + w);
@@ -1398,7 +1399,7 @@ test("edited generated Markdown is retained once, including across restart", asy
   await s.plan.choose(p, t, w, {day: "2026-12-22"});
   await s.plan.choose(p, t, w, {day: "2026-12-23"});
   const text = files.get(path);
-  assert.match(text, /## Previous planning text[\s\S]*Call Alex first/);
+  assert.match(text, /## Planning notes[\s\S]*Call Alex first/);
   assert.equal(text.match(/Call Alex first/g).length, 1);
   assert.equal(s.plan.get(w).items[0].day, "2026-12-23");
 });
@@ -1540,4 +1541,21 @@ test("Area assignments use links that resolve after an Obsidian rename", async (
   }
   for (const item of s.workItems)
     assert.equal(s.plan.effective(item, item.tasks[0]), role.id);
+});
+
+test("hand-edited weekly Markdown drives planning after reload", async () => {
+  const {s, files} = setup(), p = await add(s), w = "2026-W52", t = p.tasks[0];
+  const path = s.plan.path("weeks/" + w);
+  const link = `- [[${p.path.slice(0, -3)}#^emos-${t.id}|${t.title}]]`;
+  files.set(path, `# Week ${w}\n\n## Planned tasks\n\n### Tuesday, 2026-12-22\n\n${link}\n\n## Notes\n\n${link}\n`);
+  s.plan = new M.Planning(s);
+  await s.refresh(path);
+  assert.equal(s.plan.get(w).items.length, 1);
+  assert.equal(s.plan.get(w).items[0].day, "2026-12-22");
+  await s.plan.choose(p, t, w, {day: "2026-12-23"});
+  assert.match(files.get(path), /### Wednesday, 2026-12-23/);
+  assert.ok(files.get(path).endsWith("## Notes\n\n" + link + "\n"));
+  files.set(path, files.get(path).replace(link, ""));
+  await s.refresh(path);
+  assert.equal(s.plan.get(w).items.length, 0);
 });

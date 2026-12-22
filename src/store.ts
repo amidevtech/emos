@@ -17,7 +17,7 @@ import {
   setSingleOrder,
 } from "./standalone";
 import { outline, taskInput } from "./rapid-log";
-import { validDay, today, Planning } from "./planning";
+import { areaFilePath, validDay, today, Planning } from "./planning";
 import { Repository } from "./repository";
 import {
   resumeJournal,
@@ -411,8 +411,15 @@ export class Store extends Repository {
     for (const f of this.vault.getFiles?.() ?? [])
       if (this.plan.matches(f.path) && !paths.includes(f.path))
         paths.push(f.path);
-    for (let i = 0; i < paths.length; i += 20)
-      await Promise.all(paths.slice(i, i + 20).map((p) => this.refresh(p)));
+    const areas: string[] = [], projects: string[] = [], planning: string[] = [];
+    for (const path of paths) {
+      if (areaFilePath(this.c.areasFolder, path)) areas.push(path);
+      else if (this.plan.matches(path)) planning.push(path);
+      else projects.push(path);
+    }
+    for (const group of [areas, projects, planning])
+      for (let i = 0; i < group.length; i += 20)
+        await Promise.all(group.slice(i, i + 20).map((p) => this.refresh(p)));
     let changed = false;
     for (const p of this.projects)
       if (
