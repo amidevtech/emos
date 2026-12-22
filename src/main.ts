@@ -1,3 +1,4 @@
+import { oneOnOneDialog } from "./one-on-one";
 import { today } from "./planning";
 import { keys, shortcuts, toolbarKeys } from "./keyboard";
 import { openInbox, registerInbox, syncInbox } from "./native-inbox";
@@ -180,6 +181,11 @@ export default class Emos extends Plugin {
       () => go(0),
       (quick) => inbox(null, quick),
     );
+    this.addCommand({
+      id: "prepare-one-on-one",
+      name: "Prepare 1:1",
+      callback: () => oneOnOneDialog(s, this.app.workspace.getActiveViewOfType(Board)?.person),
+    });
     this.addCommand({
       id: "keyboard-shortcuts",
       name: "Keyboard shortcuts",

@@ -79,6 +79,7 @@ export type Write = {
 export type Data = {
   inboxIndex?: InboxIndex;
   config: Config;
+  oneOnOne?: Record<string, string>;
   pending?: Journal;
   migration?: string;
   backup?: string;

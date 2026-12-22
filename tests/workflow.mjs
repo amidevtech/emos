@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/people';export * from './src/delegation';export * from './src/today-view';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/people';export * from './src/delegation';export * from './src/today-view';export * from './src/one-on-one';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -1684,4 +1684,88 @@ test("today shows each open task once in the first matching section", async () =
     ["In progress", ["Doing without a plan"]],
   ]);
   assert.deepEqual(M.todaySections(s, day, "scheduled").map(({ tasks }) => tasks.length), [1, 1, 0, 0]);
+});
+
+test("1:1 mentions resolve exact Unicode names, aliases, links and @tokens", () => {
+  const index = M.peopleIndex([
+    { path: "EMOS/People/Łukasz Sikora.md", aliases: ["Łuk", "L.S."] },
+    { path: "EMOS/People/Bartosz Pater.md", aliases: [] },
+  ]);
+  const person = M.resolvePerson("Łukasz Sikora", index);
+  for (const text of [
+    "Ask [[EMOS/People/Łukasz Sikora#Agenda|Ł.]] about this",
+    "Ask (@Łukasz_Sikora) about this",
+    "Ask @Łukasz about this",
+    "ŁUKASZ SIKORA agreed",
+    "Ask Łuk and L.S. again",
+  ]) assert.equal(M.personMention(text, person, index), true, text);
+  for (const text of [
+    "Łukasz agreed", "xŁukasz Sikora", "Łukasz Sikora2", "Łukaszek",
+    "L.S.@company.com", "Łuk@company.com", "name@Łuk.com", "name@company.com",
+    "[[Some Other Person|Łuk]]", "x@Łukasz",
+  ]) assert.equal(M.personMention(text, person, index), false, text);
+  assert.equal(M.personMention("Bartosz agreed", M.resolvePerson("Bartosz Pater", index), index), false);
+});
+
+test("1:1 prep combines read-only notes, owned tasks and completion history", async () => {
+  const { s, files } = setup();
+  const day = M.today(), since = M.shift(day, -14), recent = M.shift(day, -2);
+  const old = M.shift(since, -1), future = M.shift(day, 1);
+  const index = M.peopleIndex([
+    { path: "EMOS/People/Joanna Milczarska.md", aliases: ["Joanna"] },
+    { path: "EMOS/People/Marek Kuzmicki.md", aliases: ["Marek"] },
+  ]);
+  const joanna = M.resolvePerson("Joanna", index);
+  const personNote = "---\ntitle: ignored\n---\n- [ ] Ask about budget\n  - [ ] Nested\n- [x] Done\n```\n- [ ] Example\n```\n- [ ] Second item";
+  assert.deepEqual(M.personOpenItems(personNote), ["Ask about budget", "Second item"]);
+  const { id } = await add(s, "Checkout reliability", 0, [
+    "Review test plan", "Follow up on rollout", "Assign alert owners", "Feedback for @Joanna",
+    "Blocked with Joanna", "Undated action", "An old completion",
+  ]);
+  const project = () => s.workItems.find((p) => p.id === id);
+  const assign = (i, detail) => s.plan.setDetail(project(), project().tasks[i], detail);
+  await assign(0, { owner: "Joanna", follow: day, reason: "Sign-off" });
+  await assign(1, { owner: "[[Joanna Milczarska]]", follow: recent });
+  await assign(2, { owner: "Joanna Milczarska" });
+  await assign(4, { owner: "Marek" });
+  await assign(5, { owner: "@Joanna" });
+  await assign(6, { owner: "@Joanna" });
+  for (const i of [2, 6])
+    await s.task(project(), project().tasks[i].title, project().tasks[i], 5);
+  for (const records of s.plan.events.values())
+    for (const result of records)
+      if (result.title === "An old completion") result.at = old;
+  const p = project();
+  const projectText = [
+    [old, "Joanna old discussion"],
+    [recent, "Joanna confirmed the environment is ready."],
+    [future, "Joanna future discussion"],
+  ].reduce((raw, [date, text]) => M.projectNote(raw, date, "- " + text), p.raw);
+  files.set(p.path, projectText);
+  await s.refresh(p.path);
+  s.items = [{ at: since, text: "- Remind Joanna about the conference" }];
+  const weeklyNotes = [{
+    path: "EMOS/Weeks/" + week(day) + ".md",
+    raw: "## Inbox Brain Dump\n### " + recent + "\n- Weekly with @Joanna\n" +
+      "## Other\n### " + recent + "\n- Outside section with Joanna",
+  }];
+  const before = [...files];
+  const text = M.oneOnOnePrep(s, joanna, since, day, { index, personNote, weeklyNotes });
+  assert.match(text, /^## 1:1 · \[\[Joanna Milczarska\]\]/);
+  assert.match(text, /- Ask about budget\n- Second item/);
+  assert(text.indexOf("Follow up on rollout") < text.indexOf("Review test plan"));
+  assert(text.indexOf("Review test plan") < text.indexOf("Undated action"));
+  assert.match(text, /Checkout reliability#\^emos-[\w-]+\|Review test plan\]\] · Checkout reliability · TODO · follow up [\d-]+ · waiting for: Sign-off/);
+  assert.match(text, /### To discuss[\s\S]*Feedback for @Joanna[\s\S]*Blocked with Joanna/);
+  assert.match(text, /### Done since [\d-]+\n- Assign alert owners/);
+  assert.match(text, /Joanna confirmed the environment is ready/);
+  assert.match(text, /Weekly with @Joanna/);
+  assert.match(text, /Remind Joanna about the conference/);
+  assert.doesNotMatch(text, /old discussion|future discussion|Outside section|old completion/);
+  assert.deepEqual([...files], before);
+  const nobody = M.resolvePerson("Nobody", index);
+  assert.equal(M.oneOnOnePrep(s, nobody, since, day, { index }),
+    "## 1:1 · Nobody · " + day + "\n\nNothing tracked for this person since " + since + ".");
+  assert.equal(M.oneOnOneSince({}, joanna.key, day), since);
+  assert.equal(M.oneOnOneSince({ [joanna.key]: recent }, joanna.key, day), recent);
 });

@@ -1,3 +1,4 @@
+import { oneOnOneDialog } from "./one-on-one";
 import { knownPeople, personIn, readPeople } from "./people";
 import { delegationMeta, followStyle } from "./delegation";
 import {
@@ -274,6 +275,7 @@ export class Board extends ItemView {
         for (const { key, label } of people)
           person.createEl("option", { text: label, value: key });
         person.value = this.person;
+        if (this.person) btn(tools, "1:1 prep", () => oneOnOneDialog(s, this.person));
         person.onchange = () => {
           this.person = person.value;
           this.draw();
