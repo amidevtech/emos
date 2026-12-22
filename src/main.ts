@@ -264,11 +264,19 @@ export default class Emos extends Plugin {
       callback: () => s.action(() => s.rebuild()),
     });
     this.addSettingTab(new Settings(this));
+    let day = today();
+    this.registerInterval(window.setInterval(() => {
+      const current = today();
+      if (current === day) return;
+      day = current;
+      s.emit();
+    }, 30_000));
     this.app.workspace.onLayoutReady(() => {
       if (!s.alive) return;
       const paths = new Set<string>();
       let timer = 0;
       const changed = (path: string) => {
+        if (path.startsWith(s.c.people + "/")) s.emit();
         if (!s.relevant(path)) return;
         paths.add(path);
         window.clearTimeout(timer);
@@ -300,6 +308,9 @@ export default class Emos extends Plugin {
           changed(f.path);
         }),
       );
+      this.registerEvent(this.app.metadataCache.on("changed", (file) => {
+        if (file.path.startsWith(s.c.people + "/")) s.emit();
+      }));
       s.action(() => s.rebuild());
     });
   }

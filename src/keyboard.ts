@@ -78,6 +78,7 @@ export function shortcuts(app: App) {
       ["W", "Add to / remove from week"],
       ["T / P", "Today / schedule"],
       ["X", "Complete"],
+      ["F", "Edit delegation"],
     ],
     [
       "Boards",
@@ -111,6 +112,7 @@ export function shortcuts(app: App) {
       ["← →", "Project and tasks in a row"],
       ["Shift + ← →", "Move task between columns"],
       ["X", "Complete / restore task"],
+      ["F", "Edit delegation"],
       ["Enter", "Project details / edit task"],
       ["M", "Show in matrix"],
     ],

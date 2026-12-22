@@ -25,6 +25,7 @@ export class Settings extends PluginSettingTab {
       "weeks",
       "planning",
       "areasFolder",
+      "people",
     ] as const)
       new Setting(el)
         .setName(
@@ -34,6 +35,7 @@ export class Settings extends PluginSettingTab {
             weeks: "Weekly notes folder",
             planning: "Planning folder",
             areasFolder: "Areas Folder",
+            people: "People folder",
           }[key],
         )
         .addText((t) =>
@@ -44,6 +46,11 @@ export class Settings extends PluginSettingTab {
     new Setting(el).setName("Compact kanban").addToggle((t) =>
       t.setValue(c.compact).onChange((v) => {
         c.compact = v;
+      }),
+    );
+    new Setting(el).setName("Ask for owner and follow-up when delegating").addToggle((t) =>
+      t.setValue(c.promptDelegation).onChange((v) => {
+        c.promptDelegation = v;
       }),
     );
     groups.forEach((g, i) => {

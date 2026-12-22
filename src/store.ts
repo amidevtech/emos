@@ -57,6 +57,8 @@ export const defaults = {
   weeks: "EMOS/Weeks",
   planning: "EMOS/Planning",
   areasFolder: "EMOS/Areas",
+  people: "EMOS/People",
+  promptDelegation: true,
   compact: false,
   columns: defaultColumns,
   roles: { 1: "Delegated", 2: "Calendar", 3: "Doing", 4: "Pending" } as Record<
@@ -85,6 +87,13 @@ export type Data = {
   uncertain?: string[];
 };
 export function validate(c: Config) {
+  check(
+    ![c.inbox, c.projects, c.weeks, c.planning, c.areasFolder].some(
+      (path) => (path + "/").startsWith(c.people + "/") ||
+        (c.people + "/").startsWith(path + "/"),
+    ),
+    "Use a separate location for the people folder",
+  );
   const names = new Set([todo.name.toLowerCase(), done.name.toLowerCase()]);
   const ids = new Set<Lane>();
   for (const { id, name } of c.columns) {
@@ -97,7 +106,7 @@ export function validate(c: Config) {
     names.add(key);
     ids.add(id);
   }
-  for (const path of [c.inbox, c.projects, c.weeks, c.planning, c.areasFolder])
+  for (const path of [c.inbox, c.projects, c.weeks, c.planning, c.areasFolder, c.people])
     check(
       path &&
         normalizePath(path) === path &&
@@ -211,12 +220,12 @@ export class Store extends Repository {
   emit() {
     if (this.alive) for (const f of this.listeners) f();
   }
-  run(fn: () => Promise<void>) {
+  run<T>(fn: () => Promise<T>) {
     const result = this.chain.then(async () => {
       check(this.alive);
-      await fn();
+      return await fn();
     });
-    this.chain = result.catch(() => {});
+    this.chain = result.then(() => {}, () => {});
     return result;
   }
   action(fn: () => Promise<void>) {

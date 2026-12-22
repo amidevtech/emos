@@ -974,3 +974,15 @@
 .emos-week-options[open] {
   flex-basis: 100%;
 }
+
+.emos-delegation-meta {
+  flex: 0 0 100%;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.emos-follow-due {
+  color: var(--color-orange);
+}
+.emos-follow-overdue {
+  color: var(--text-error);
+}

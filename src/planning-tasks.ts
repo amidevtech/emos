@@ -1,9 +1,11 @@
+import { delegationMeta } from "./delegation";
+import { readPeople } from "./people";
 import { drag } from "./drag";
 import type { Store } from "./store";
 import type { PlannedTask } from "./planning";
 import { shift, weekStart } from "./planning";
 import { week } from "./model";
-import { btn, taskDialog } from "./forms";
+import { btn, taskDialog, delegationDialog } from "./forms";
 import { keys, moveFocus } from "./keyboard";
 import { planControls } from "./planning-controls";
 export function taskList(
@@ -20,6 +22,7 @@ export function taskList(
   }
   const list = el.createDiv();
   const weekly = el.hasClass("emos-week-lane");
+  const people = readPeople(s);
   let offset = 0;
   function more() {
     for (const { p, t, item } of tasks.slice(offset, offset + 80)) {
@@ -34,6 +37,7 @@ export function taskList(
           p.single ? "Standalone task" : p.title,
           s.columnFor(t).name,
           item?.day,
+          ...delegationMeta(s, p, t, people),
         ]
           .filter(Boolean)
           .join(" · "),
@@ -58,7 +62,7 @@ export function taskList(
               s.plan.choose(p, t, week(shift(weekStart(w), 7)), { day: "" }),
             ),
           );
-        keys(card, { x: complete });
+        keys(card, { x: complete, f: () => delegationDialog(s, p, t) });
       }
       keys(card, {
         ArrowDown: () => moveFocus(list, "[data-emos-task]", 1),

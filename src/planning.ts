@@ -5,6 +5,7 @@ import { parseYaml, stringifyYaml } from "obsidian";
 import {
   check,
   stamp,
+  taskLine,
   uid,
   week,
   visible,
@@ -17,6 +18,15 @@ import type { Store, Write } from "./store";
 export const today = () => stamp().slice(0, 10);
 export const shift = (d: string, n: number) =>
   new Date(Date.parse(d) + 86400000 * n).toISOString().slice(0, 10);
+export function addWorkingDays(day: string, n: number): string {
+  const step = Math.sign(n);
+  for (let remaining = Math.abs(n); remaining > 0;) {
+    day = shift(day, step);
+    const weekday = new Date(day).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) remaining--;
+  }
+  return day;
+}
 export function monday(d: string) {
   return shift(d, -((new Date(d).getUTCDay() + 6) % 7));
 }
@@ -776,12 +786,15 @@ export class Planning {
   }
   async setDetail(p: Project, t: Task, d: Detail) {
     this.s.guard(p);
-    check(t.id && p.tasks.includes(t));
+    check(p.tasks.includes(t) && (t.id || !p.single));
     validateDetail(d);
     const detail = { ...d };
     if (!p.single) delete detail.area;
     else if (detail.area) detail.area = this.areaReference(this.resolveArea(detail.area, p.path) || detail.area);
-    const after = writeTaskMetadata(p, t, detail);
+    const raw = t.id ? p.raw : linesOf(p.raw, (lines) => {
+      lines[t.line] = taskLine(t.title, uid(), t.lane, t.done);
+    });
+    const after = writeTaskMetadata({ ...p, raw }, t, detail);
     if (after !== p.raw)
       await this.s.start({ operation: uid(), writes: [{ path: p.path, before: p.raw, after }] });
   }

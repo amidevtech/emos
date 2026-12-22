@@ -1,3 +1,5 @@
+import { knownPeople, personIn, readPeople } from "./people";
+import { delegationMeta, followStyle } from "./delegation";
 import {
   focusControl,
   keys,
@@ -22,7 +24,7 @@ import {
 } from "./model";
 import { Store } from "./store";
 import { areaSelect } from "./forms";
-import { btn, open, closing, taskDialog, route } from "./forms";
+import { btn, open, closing, taskDialog, route, delegationDialog, moveTaskFromCard } from "./forms";
 import { drag, drop, type Drag } from "./drag";
 export const names = [
   "Structured Inbox",
@@ -239,7 +241,11 @@ export class Board extends ItemView {
         );
     const match = (text: string) =>
       text.toLowerCase().includes(this.filter.toLowerCase());
+    const index = this.mode === 2 ? readPeople(s) : [];
+    const people = this.mode === 2 ? knownPeople(s, index) : [];
+    if (this.mode === 2 && !people.some((p) => p.key === this.person)) this.person = "";
     const rev = [
+      JSON.stringify(index),
       today(),
       this.person,
       this.scopeFilter,
@@ -265,12 +271,8 @@ export class Board extends ItemView {
         const person = tools.createEl("select");
         person.ariaLabel = "Person";
         person.createEl("option", { text: "Everyone", value: "" });
-        for (const name of new Set(
-          s.kanbanItems
-            .flatMap((p) => p.tasks.map((t) => s.plan.detail(p, t).owner))
-            .filter(Boolean),
-        ))
-          person.createEl("option", { text: name!, value: name! });
+        for (const { key, label } of people)
+          person.createEl("option", { text: label, value: key });
         person.value = this.person;
         person.onchange = () => {
           this.person = person.value;
@@ -324,7 +326,7 @@ export class Board extends ItemView {
     else if (this.mode === 1) this.matrix(area, list);
     else if (this.mode === 4)
       planningView(area, s, this.state, this.draw, this.go, this.filter);
-    else this.kanban(area, list);
+    else this.kanban(area, list, index);
     area.scrollTop = top;
     area.scrollLeft = left;
     if (toolbarIndex >= 0) {
@@ -606,7 +608,7 @@ export class Board extends ItemView {
       });
     });
   }
-  kanban(area: HTMLElement, list: Project[]) {
+  kanban(area: HTMLElement, list: Project[], index: ReturnType<typeof readPeople>) {
     const s = this.s;
     if (!list.length) {
       area.createDiv({ text: "No items in this view." });
@@ -617,7 +619,7 @@ export class Board extends ItemView {
     );
     const matches = (p: Project, t: Task) =>
       (this.areaId === "*" || s.plan.effective(p, t) === this.areaId) &&
-      (!this.person || this.person === s.plan.detail(p, t).owner) &&
+      (!this.person || this.person === personIn(s, s.plan.detail(p, t).owner ?? "", p.path, index).key) &&
       (!this.scopeFilter ||
         (!t.done &&
           (this.scopeFilter === 1
@@ -710,7 +712,11 @@ export class Board extends ItemView {
             cell,
             s,
             (d) => d.p === p && !!d.t,
-            (d) => s.action(() => s.task(p, d.t!.title, d.t, id)),
+            (d) => {
+              const key = d.t!.id || p.id + ":" + d.t!.line;
+              const origin = row.querySelector<HTMLElement>('[data-emos-task="' + key + '"]');
+              moveTaskFromCard(s, p, d.t!, id, origin);
+            },
           );
         for (const t of byColumn.get(id) ?? []) {
           const card = cell.createDiv("emos-task");
@@ -727,12 +733,13 @@ export class Board extends ItemView {
           cb.ariaLabel = "Complete " + t.title;
           const changeColumn = (step: number) => {
             const next = columns[columns.findIndex((c) => c.id === id) + step];
-            if (next) s.action(() => s.task(p, t.title, t, next.id));
+            if (next) moveTaskFromCard(s, p, t, next.id);
           };
           keys(card, {
             "Shift+ArrowLeft": () => changeColumn(-1),
             "Shift+ArrowRight": () => changeColumn(1),
             x: () => cb.click(),
+            f: t.done || p.closed ? undefined : () => delegationDialog(s, p, t),
           });
           cb.onchange = () => {
             cb.checked = t.done;
@@ -750,6 +757,11 @@ export class Board extends ItemView {
             () => taskDialog(s, p, t),
             "emos-title",
           );
+          const meta = delegationMeta(s, p, t, index);
+          if (meta.length) card.createEl("small", {
+            cls: "emos-delegation-meta " + followStyle(s.plan.detail(p, t).follow),
+            text: meta.join(" · "),
+          });
         }
       });
     }

@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/people';export * from './src/delegation';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -38,6 +38,7 @@ function setup() {
     getFileByPath: (p) => (files.has(p) ? { path: p } : null),
     read: (f) => files.get(f.path),
     getFolderByPath: () => null,
+    getMarkdownFiles: () => [...files.keys()].filter((path) => path.endsWith(".md")).map((path) => ({ path })),
     getAbstractFileByPath: (path) => files.has(path) || !path.endsWith(".md"),
     create: (p, v) => {
       assert(!files.has(p));
@@ -70,6 +71,20 @@ function setup() {
   );
   s.ready = true;
   return { s, files };
+}
+async function rebuildFromFiles(s, files) {
+  const { getFiles, getFolderByPath } = s.vault;
+  s.vault.getFiles = () => [...files.keys()].map((path) =>
+    Object.assign(new M.TFile(), { path, extension: "md" }));
+  s.vault.getFolderByPath = (path) => path === s.c.projects
+    ? { children: s.vault.getFiles().filter((file) => file.path.startsWith(path + "/")) }
+    : null;
+  try {
+    await s.rebuild();
+  } finally {
+    s.vault.getFiles = getFiles;
+    s.vault.getFolderByPath = getFolderByPath;
+  }
 }
 async function add(s, title = "Projekt", q = 0, tasks = ["A", "B"]) {
   await s.capture(title + "\nNotatka [[link]]");
@@ -1562,4 +1577,81 @@ test("hand-edited weekly Markdown drives planning after reload", async () => {
   files.set(path, files.get(path).replace(link, ""));
   await s.refresh(path);
   assert.equal(s.plan.get(w).items.length, 0);
+});
+
+test("people resolve by note, link, alias and unique first name", () => {
+  const index = M.peopleIndex([
+    ["Team/Bartosz Pater", ["BP"]],
+    ["Marcin Nowak", []],
+    ["Marcin Kowalski", []],
+    ["Łukasz Sikora", []],
+    ["Żaneta", []],
+  ].map(([name, aliases]) => ({ path: defaults.people + "/" + name + ".md", aliases })));
+  for (const [value, expected] of [
+    ["Bartosz Pater", "Bartosz Pater"],
+    ["bp", "Bartosz Pater"],
+    ["@[[EMOS/People/Team/Bartosz Pater#Notes|Bartek]]", "Bartosz Pater"],
+    ["@Bartosz", "Bartosz Pater"],
+    ["@Bartosz_Pater", "Bartosz Pater"],
+    ["ŁUKASZ", "Łukasz Sikora"],
+    ["żaneta", "Żaneta"],
+    ["Marcin", undefined],
+    ["Nobody", undefined],
+  ]) {
+    const person = M.resolvePerson(value, index);
+    assert.equal(person.path ? person.label : undefined, expected, value);
+  }
+  assert.equal(M.resolvePerson("[[Bartosz Pater]]", index, () => "Other/Bartosz Pater.md").path, undefined);
+  assert.equal(M.storeOwner("BP", M.resolvePerson("BP", index)), "[[Bartosz Pater]]");
+  assert.equal(M.storeOwner("BP", M.resolvePerson("BP", index), () => "Team/Bartosz Pater"), "[[Team/Bartosz Pater]]");
+  assert.equal(M.storeOwner("  @Nobody  ", M.resolvePerson("@Nobody", index)), "  @Nobody  ");
+});
+
+test("people folder has a separate path and can be missing", () => {
+  for (const key of ["projects", "planning", "weeks", "areasFolder", "inbox"])
+    for (const people of [defaults[key], defaults[key] + "/People"])
+      assert.throws(() => M.validate({ ...defaults, people }), /separate location/);
+  const { s } = setup();
+  assert.deepEqual(M.readPeople(s), []);
+});
+
+test("working days skip weekends across calendar years", () => {
+  assert.equal(M.addWorkingDays("2026-12-25", 1), "2026-12-28");
+  assert.equal(M.addWorkingDays("2026-12-26", 1), "2026-12-28");
+  assert.equal(M.addWorkingDays("2026-12-31", 2), "2027-01-04");
+});
+
+test("delegation details preserve other metadata and survive a rebuild", async () => {
+  const { s, files } = setup();
+  files.set(defaults.people + "/Bartosz Pater.md", "# Bartosz");
+  await s.capture("Review test plan");
+  await s.route(s.items[0], "single", "Review test plan", 1, []);
+  const current = () => s.kanbanItems.find((p) => p.single);
+  const p = current();
+  await s.task(p, p.title, p.tasks[0], 1);
+  const original = {
+    area: null, owner: "Bartosz Pater", follow: "2026-12-24",
+    booking: "2026-12-28", start: "09:00", end: "10:00", url: "https://example.test/event",
+    contacts: ["2026-12-23", "2026-12-24"],
+  };
+  await s.plan.setDetail(current(), current().tasks[0], original);
+  assert.equal(M.knownPeople(s)[0].label, "Bartosz Pater");
+  assert.equal(current().tasks[0].detail.owner, "Bartosz Pater");
+  const detail = M.delegationDetail(original, {
+    owner: M.ownerValue(s, "@Bartosz", p.path), reason: "Sign-off", follow: original.follow,
+  }, true, true, "2026-12-24");
+  assert.deepEqual(detail, {
+    ...original, owner: "[[Bartosz Pater]]", reason: "Sign-off", since: "2026-12-24", follow: "2026-12-29",
+  });
+  assert.deepEqual(M.delegationDetail(detail, {}, true, true, "2026-12-25").contacts, [
+    "2026-12-23", "2026-12-24", "2026-12-25",
+  ]);
+  await s.plan.setDetail(current(), current().tasks[0], detail);
+  await rebuildFromFiles(s, files);
+  assert.deepEqual(current().tasks[0].detail, detail);
+  await s.task(current(), p.title, current().tasks[0], 4);
+  assert.equal(current().tasks[0].detail.follow, detail.follow);
+  await s.task(current(), p.title, current().tasks[0], 3);
+  assert.equal(current().tasks[0].detail.follow, undefined);
+  assert.deepEqual(current().tasks[0].detail.contacts, detail.contacts);
 });

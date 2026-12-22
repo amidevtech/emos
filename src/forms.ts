@@ -3,13 +3,18 @@ import { App, Modal, Notice } from "obsidian";
 import {
   groups,
   week,
+  uid,
   complete,
   check,
   type Project,
   type Entry,
   type Task,
+  type Lane,
 } from "./model";
 import { taskPlanning } from "./planning-controls";
+import { addWorkingDays, today } from "./planning";
+import { delegationDetail } from "./delegation";
+import { knownPeople, ownerValue, personIn } from "./people";
 import type { Store } from "./store";
 export function btn(
   el: HTMLElement,
@@ -36,8 +41,8 @@ export function select(el: HTMLElement, items: string[], value = 0) {
   return s;
 }
 // Dialog submissions can replace the original DOM nodes before the modal closes.
-function returnFocus() {
-  const active = activeDocument.activeElement as HTMLElement | null;
+function returnFocus(origin?: HTMLElement | null) {
+  const active = origin ?? activeDocument.activeElement as HTMLElement | null;
   const root = active?.closest<HTMLElement>(
     ".emos-root, .emos-detail, .emos-editor-nav",
   );
@@ -67,12 +72,12 @@ function returnFocus() {
       : root;
     const control =
       target?.querySelectorAll<HTMLElement>(controls)[index] ??
+      target?.querySelector<HTMLElement>(".emos-title, button") ??
       root.querySelector<HTMLElement>("[aria-current=page], button");
     control?.focus();
   };
 }
-export function dialog(app: App, title: string) {
-  const restore = returnFocus();
+export function dialog(app: App, title: string, restore = returnFocus()) {
   const m = new Modal(app);
   m.setTitle(title);
   m.contentEl.addClass("emos-form");
@@ -84,7 +89,7 @@ export function submit(
   m: Modal,
   s: Store,
   label: string,
-  fn: () => Promise<void>,
+  fn: () => Promise<void | (() => void)>,
 ) {
   const b = btn(
     m.contentEl,
@@ -94,8 +99,9 @@ export function submit(
       b.disabled = true;
       void s
         .run(fn)
-        .then(() => {
+        .then((after) => {
           m.close();
+          after?.();
         })
         .catch((e: unknown) => {
           new Notice(String(e), 8000);
@@ -116,7 +122,11 @@ export function ask(app: App, question: string) {
   return new Promise<boolean>((resolve) => {
     const prompt = dialog(app, "Confirmation");
     prompt.contentEl.createDiv({ cls: "emos-text", text: question });
-    prompt.onClose = () => resolve(false);
+    const onClose = prompt.onClose.bind(prompt);
+    prompt.onClose = () => {
+      onClose();
+      resolve(false);
+    };
     btn(prompt.contentEl, "Cancel", () => prompt.close());
     btn(
       prompt.contentEl,
@@ -155,7 +165,8 @@ export function open(s: Store, path: string) {
   else new Notice("File not found");
 }
 export function taskDialog(s: Store, p: Project, t?: Task) {
-  const m = dialog(s.app, p.title);
+  const restore = returnFocus();
+  const m = dialog(s.app, p.title, restore);
   const input = m.contentEl.createEl("input", { placeholder: "Task title" });
   input.value = t?.title ?? "";
   caption(input, "Task title");
@@ -174,19 +185,25 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
       )
     : null;
   if (stage) caption(stage, "Task status");
-  if (t && !t.done && !p.closed) taskPlanning(m.contentEl, s, p, t);
+  if (t && !t.done && !p.closed) {
+    taskPlanning(m.contentEl, s, p, t);
+    btn(m.contentEl, "Delegation", () => {
+      m.close();
+      delegationDialog(s, p, t, { restore });
+    });
+  }
   const b = submit(
     m,
     s,
     t ? (t.id ? "Save" : "Assign ID and save") : "Add to TODO",
-    () => s.task(
-      p,
+    () => moveTask(
+      s, p, t,
       input.value,
-      t,
       columns[stage?.selectedIndex ?? 0]!.id,
       override && override.value !== selectedArea
         ? override.value === ":unassigned" ? null : override.value
         : undefined,
+      restore,
     ),
   );
   input.onkeydown = (e) => {
@@ -197,6 +214,80 @@ export function taskDialog(s: Store, p: Project, t?: Task) {
   };
   input.focus();
 }
+export function ownerInput(s: Store, el: HTMLElement, value: string, sourcePath: string) {
+  const input = el.createEl("input", { type: "text" });
+  input.value = value;
+  caption(input, "Owner");
+  const list = el.createEl("datalist");
+  list.id = "emos-people-" + uid();
+  input.setAttribute("list", list.id);
+  for (const person of knownPeople(s))
+    list.createEl("option", { value: person.label });
+  const hint = el.createEl("small", {
+    text: "No note in " + s.c.people + ". Saved as plain text.",
+  });
+  const refresh = () => hint.toggle(!!input.value.trim() && !personIn(s, input.value, sourcePath).path);
+  input.addEventListener("input", refresh);
+  refresh();
+  return { input, hint, refresh };
+}
+
+export function delegationDialog(
+  s: Store, p: Project, t: Task,
+  options: { prefill?: string; contacted?: boolean; restore?: () => void } = {},
+) {
+  const m = dialog(s.app, "Delegation", options.restore);
+  const previous = s.plan.detail(p, t);
+  const value = previous.owner ?? "";
+  const person = personIn(s, value, p.path);
+  const { input: owner } = ownerInput(s, m.contentEl, person.path ? person.label : value, p.path);
+  const initialOwner = owner.value;
+  const reason = m.contentEl.createEl("input", { type: "text" });
+  reason.value = previous.reason ?? "";
+  caption(reason, "Waiting for");
+  const follow = m.contentEl.createEl("input", { type: "date" });
+  follow.value = previous.follow || options.prefill || "";
+  caption(follow, "Follow up");
+  const waiting = s.plan.waiting(t);
+  const contacted = waiting ? m.contentEl.createEl("input", { type: "checkbox" }) : undefined;
+  if (contacted) {
+    contacted.checked = !!options.contacted;
+    caption(contacted, "I followed up today");
+  }
+  submit(m, s, "Save", () => s.plan.setDetail(p, t, delegationDetail(previous, {
+    owner: owner.value.trim() ? ownerValue(s, owner.value === initialOwner ? value : owner.value, p.path) : undefined,
+    reason: reason.value.trim() || undefined,
+    follow: follow.value || undefined,
+  }, waiting, !!contacted?.checked, today())));
+  owner.focus();
+}
+
+async function moveTask(
+  s: Store, p: Project, t: Task | undefined, title: string, lane: Lane,
+  area?: string | null, restore?: () => void,
+) {
+  const prompt = t && s.c.promptDelegation && !s.plan.waiting(t) &&
+    s.plan.waiting({ ...t, lane, done: false });
+  await s.task(p, title, t, lane, area);
+  if (!prompt) return;
+  const current = s.workItems.find((item) => item.id === p.id);
+  const task = current?.tasks.find((task) => t.id ? task.id === t.id : task.line === t.line);
+  if (current && task)
+    return () => delegationDialog(s, current, task, {
+      prefill: addWorkingDays(today(), 3),
+      restore,
+    });
+  return undefined;
+}
+
+export function moveTaskFromCard(s: Store, p: Project, t: Task, lane: Lane, card?: HTMLElement | null) {
+  const restore = returnFocus(card?.querySelector(".emos-title"));
+  s.action(async () => {
+    const after = await moveTask(s, p, t, t.title, lane, undefined, restore);
+    after?.();
+  });
+}
+
 export function route(
   s: Store,
   e: Entry,
