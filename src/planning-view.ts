@@ -68,7 +68,7 @@ export function planningView(
     return;
   }
   if (state.mode === "Review" || plan.closed) {
-    review(el, s, start, plan, filter);
+    review(el, s, start, plan, filter, () => go(0));
     return;
   }
   for (const item of plan.items) {

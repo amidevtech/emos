@@ -396,6 +396,54 @@ export class Planning {
       (g) => showEmpty || !filter || g.planned.length || g.available.length,
     );
   }
+  unfinished(plan: Plan) {
+    const projects = new Map(this.s.workItems.map((p) => [p.id, p]));
+    return plan.items.flatMap((item) => {
+      const p = projects.get(item.projectId);
+      const t = p?.tasks.find((task) => task.id === item.taskId);
+      return p && t && !t.done ? [{ p, t, item }] : [];
+    });
+  }
+  async carryOver(w: string) {
+    this.s.guard();
+    check(
+      ![...this.s.errors.keys()].some((path) =>
+        path.startsWith(this.s.c.planning + "/weeks/"),
+      ),
+      "Resolve week file errors first",
+    );
+    const source = this.get(w);
+    const nextWeek = week(shift(weekStart(w), 7));
+    const target = this.get(nextWeek);
+    check(!source.closed, "This week is closed");
+    check(!target.closed, "Next week " + nextWeek + " is closed");
+    const moved = this.unfinished(source);
+    if (!moved.length) return;
+    const ids = new Set(moved.map(({ item }) => item.taskId));
+    check(ids.size === moved.length && moved.every(({ t }) => this.find(t.id).length === 1),
+      "Resolve duplicate weekly commitments first");
+    const at = stamp();
+    const skipped = { ...target.skipped }, deferred = { ...target.deferred };
+    const items = moved.map(({ p, t, item }) => {
+      const areaAtSelection = this.effective(p, t);
+      delete skipped[areaAtSelection];
+      delete deferred[p.id];
+      return { ...item, at, title: t.title, day: "", areaAtSelection };
+    });
+    await this.s.start({
+      operation: uid(),
+      writes: [
+        this.write("weeks/" + nextWeek, {
+          ...target, items: [...target.items, ...items], skipped, deferred,
+        }),
+        this.write("weeks/" + w, {
+          ...source,
+          items: source.items.filter((item) => !ids.has(item.taskId)),
+          changes: [...source.changes, ...moved.map(({ item }) => ({ item, at, to: nextWeek }))],
+        }),
+      ],
+    });
+  }
   async choose(
     p: Project,
     t: Task,

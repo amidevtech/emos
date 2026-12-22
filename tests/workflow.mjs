@@ -1769,3 +1769,80 @@ test("1:1 prep combines read-only notes, owned tasks and completion history", as
   assert.equal(M.oneOnOneSince({}, joanna.key, day), since);
   assert.equal(M.oneOnOneSince({ [joanna.key]: recent }, joanna.key, day), recent);
 });
+
+test("bulk carry-over journals two week files and leaves completed and missing references", async () => {
+  const { s, files } = setup();
+  const p = await add(s, "Weekly review", 0, ["Unfinished A", "Done", "Unfinished B", "Missing", "Already next week"]);
+  const [a, done, b, missing, existing] = p.tasks;
+  const w = "2026-W53", next = "2027-W01";
+  for (const t of [a, done, b, missing])
+    await s.plan.choose(p, t, w, { day: "2026-12-30" });
+  await s.plan.choose(p, existing, next, { day: "2027-01-05" });
+  await s.task(p, done.title, done, 5);
+  const updated = s.active[0];
+  files.set(p.path, updated.raw.split("\n").filter((line) => !line.includes("^emos-" + missing.id)).join("\n"));
+  await s.refresh(p.path);
+  assert.throws(() => M.checkWeekFinished(s, s.plan.get(w)), /unfinished/);
+  const writes = [];
+  s.save = async () => { if (s.data.pending) writes.push(s.data.pending); };
+  await s.plan.carryOver(w);
+  assert.equal(new Set(writes).size, 1);
+  assert(writes[0].operation);
+  assert.deepEqual(writes[0].writes.map((write) => write.path),
+    [s.plan.path("weeks/" + next), s.plan.path("weeks/" + w)]);
+  assert.deepEqual(s.plan.get(w).items.map((i) => i.taskId), [done.id, missing.id]);
+  assert.deepEqual(s.plan.get(w).changes.map(({ item, to }) => [item.taskId, item.day, to]),
+    [[a.id, "2026-12-30", next], [b.id, "2026-12-30", next]]);
+  assert.deepEqual(s.plan.get(next).items.map((i) => [i.taskId, i.day]),
+    [[existing.id, "2027-01-05"], [a.id, ""], [b.id, ""]]);
+  await rebuildFromFiles(s, files);
+  assert.equal(s.plan.get(w).changes.length, 2);
+  assert.equal(s.plan.get(next).items.length, 3);
+  assert.throws(() => M.checkWeekFinished(s, s.plan.get(w)), /unfinished/);
+  const withoutMissing = { ...s.plan.get(w), items: s.plan.get(w).items.filter((i) => i.taskId !== missing.id) };
+  await s.plan.save(withoutMissing);
+  M.checkWeekFinished(s, withoutMissing);
+  await s.plan.save({ ...withoutMissing, closed: M.stamp(), report: M.report(s.plan, M.weekStart(w)) });
+  assert(s.plan.get(w).closed);
+});
+
+test("bulk carry-over refuses a closed destination without editing either week", async () => {
+  const { s, files } = setup();
+  const p = await add(s);
+  const w = "2026-W52", next = "2026-W53";
+  await s.plan.choose(p, p.tasks[0], w, { day: "" });
+  await s.plan.save({ ...s.plan.get(next), closed: M.stamp(), report: { results: [] } });
+  const before = [...files];
+  await assert.rejects(s.plan.carryOver(w), /Next week 2026-W53 is closed/);
+  assert.deepEqual([...files], before);
+});
+
+test("attention finds only open waiting tasks without follow-up", async () => {
+  const { s } = setup();
+  const p = await add(s, "Review", 0, ["Waiting", "Has date", "Done", "Doing"]);
+  for (const [i, lane] of [1, 4, 5, 3].entries()) {
+    const current = s.active[0];
+    await s.task(current, current.tasks[i].title, current.tasks[i], lane);
+  }
+  const current = s.active[0];
+  await s.plan.setDetail(current, current.tasks[1], { follow: "2026-12-20" });
+  assert.deepEqual(M.attention(s, "2026-12-22").waiting.map(({ t }) => t.id), [p.tasks[0].id]);
+});
+
+test("attention flags active projects with no open tasks", async () => {
+  const { s } = setup();
+  const empty = await add(s, "Empty", 0, []);
+  const done = await add(s, "Done", 1, ["Complete"]);
+  await s.task(done, "Complete", done.tasks[0], 5);
+  const closed = await add(s, "Closed", 2, []);
+  await s.close(closed);
+  await add(s, "Has next action", 3);
+  assert.deepEqual(M.attention(s, "2026-12-22").projects.map(({ id }) => id), [empty.id, done.id]);
+});
+
+test("attention counts inbox items strictly older than three local days", () => {
+  const { s } = setup();
+  s.items = ["2026-12-18", "2026-12-19", "2026-12-02", "2026-12-20"]
+    .map((date) => ({ at: date + "T23:59:00+01:00" }));
+  assert.deepEqual(M.attention(s, "2026-12-22").oldInbox, { count: 2, oldest: "2026-12-02" });
+});
