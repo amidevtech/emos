@@ -185,7 +185,7 @@ test("broken project and duplicate IDs", async () => {
   files.set(path, p.raw);
   await s.refresh(path);
   assert.equal(s.active.length, 0);
-  files.set(path, p.raw.replace(M.end, ""));
+  files.set(path, p.raw.replace("## Tasks", "## Other"));
   await s.refresh(path);
   assert.equal(s.errors.size, 1);
   assert.equal(s.active.length, 1);
@@ -259,14 +259,18 @@ test("manual checkbox and code samples", async () => {
   files.set(
     p.path,
     p.raw
-      .replace(M.end, "- [ ] Nowe\n" + M.end)
-      .replace("## Notes", "## Notes\n~~~\n" + M.end + "\n~~~"),
+      .replace("## Tasks\n", "## Tasks\n" + M.start + "\n")
+      .replace("## Notes", "## Notes\n~~~\n" + M.end + "\n- [ ] Example\n~~~")
+      + M.end + "\n- [ ] Nowe\n\n## Other\n\n- [ ] Outside tasks\n",
   );
   await s.refresh(p.path);
   const updated = s.active[0];
   assert.equal(updated.tasks.length, 3);
   await s.task(updated, "Nowe", updated.tasks[2], 3);
   assert(s.active[0].tasks[2].id);
+  assert(!files.get(p.path).includes(M.start));
+  assert.equal(files.get(p.path).split(M.end).length, 2);
+  assert.match(files.get(p.path), /## Other[\s\S]*Outside tasks/);
 });
 test("interrupted transfer before destination creation survives restart", async () => {
   const { s, files } = setup();

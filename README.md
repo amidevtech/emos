@@ -139,7 +139,7 @@ Keep the project, standalone task and Area notes together with the planning note
 
 Run **EMOS: Rebuild index** to reload planning state directly from the Markdown notes in your configured vault folders. EMOS ignores older planning JSON files.
 
-You can edit project notes and checkboxes in Markdown. Keep the YAML properties, EMOS section markers, status tags and block IDs. Use one checkbox per task without nesting inside a project task section. Obsidian's automatic internal link updates help keep links current when project files move.
+You can edit project notes and checkboxes in Markdown. Keep the YAML properties, status tags and block IDs. EMOS reads top-level checkboxes under **Tasks** until the next level-two heading. Older task markers remain readable and are removed when EMOS edits a project task. Obsidian's automatic internal link updates help keep links current when project files move.
 
 The settings let you choose the Inbox file and the projects, weekly notes, planning and Areas folders. Changing the Areas folder copies existing Areas. Other path changes leave the existing files at their previous locations.
 

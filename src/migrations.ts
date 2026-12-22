@@ -15,9 +15,9 @@ export function upgrade(p: Project) {
       (l, i) => i > front.split(/\r?\n/).length && l.startsWith("# "),
     );
     let note = title + 1,
-      tasks = p.first - 1;
+      tasks = p.first;
     while (note < p.first && !lines[note]!.trim()) note++;
-    while (tasks > title && !lines[tasks]!.trim()) tasks--;
+    while (tasks > title && !/^## (Tasks|Zadania)[ \t]*$/.test(body[tasks]!)) tasks--;
     if (title >= 0 && body[note] === "## Notatka") lines[note] = "## Notes";
     if (body[tasks] === "## Zadania") lines[tasks] = "## Tasks";
   });

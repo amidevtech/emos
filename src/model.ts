@@ -189,11 +189,9 @@ export function createProject(
     "",
     "## Tasks",
     "",
-    start,
     ...tasks.map((t) =>
       typeof t === "string" ? taskLine(t) : taskLine(t.title, uid(), 0, t.done),
     ),
-    end,
     "",
   ].join("\n");
 }
@@ -240,15 +238,7 @@ export function parse(
     "Invalid EMOS properties",
   );
   const lines = visible(raw.split(/\r?\n/));
-  const first = lines.indexOf(start),
-    last = lines.indexOf(end);
-  check(
-    first > 0 &&
-      last > first &&
-      first === lines.lastIndexOf(start) &&
-      last === lines.lastIndexOf(end),
-    "Check the task section markers",
-  );
+  const { first, last } = projectTasks(lines);
   const h = lines.findIndex(
     (l, i) =>
       i < first && l.startsWith("# ") && i >= head[0].split("\n").length - 1,
@@ -265,8 +255,8 @@ export function parse(
   const tasks: Task[] = [];
   for (let i = first + 1; i < last; i++) {
     const l = lines[i]!;
-    if (!l.trim()) continue;
-    const m = /^- \[([ xX])\] (.+?)(?: #emos\/([\w-]+) \^emos-([\w-]+))?$/.exec(
+    if (!/^[-*+] \[/.test(l)) continue;
+    const m = /^[-*+] \[([ xX])\] (.+?)(?: #emos\/([\w-]+) \^emos-([\w-]+))?$/.exec(
       l,
     );
     check(m, "Unsupported task at line " + (i + 1));
@@ -455,6 +445,32 @@ export function justFinished(old: Project, p: Project) {
     )
   );
 }
+function projectTasks(view: string[]) {
+  const headings = view.flatMap((line, index) =>
+    /^## (Tasks|Zadania)[ \t]*$/.test(line) ? [index] : [],
+  );
+  check(headings.length <= 1, "Expected one ## Tasks section");
+  if (headings.length) {
+    const first = headings[0]!;
+    const next = view.findIndex((line, index) => index > first && /^#{1,2}[ \t]/.test(line));
+    return { first, last: next < 0 ? view.length : next };
+  }
+  const first = view.indexOf(start), last = view.indexOf(end);
+  check(first > 0 && last > first && first === view.lastIndexOf(start) &&
+    last === view.lastIndexOf(end), "Missing ## Tasks section");
+  return { first, last };
+}
+
+export function removeProjectTaskMarkers(raw: string) {
+  return linesOf(raw, (lines) => {
+    const view = visible(lines);
+    const { first, last } = projectTasks(view);
+    if (view[first] === start) return;
+    for (let i = last - 1; i > first; i--)
+      if (view[i] === start || view[i] === end) lines.splice(i, 1);
+  });
+}
+
 export function noteRange(lines: string[]) {
   const view = visible(lines);
   const headings = view.flatMap((l, i) =>
@@ -472,8 +488,9 @@ export function noteRange(lines: string[]) {
     view[last] !== start
   )
     last++;
+  const tasks = projectTasks(view);
   check(
-    first < view.indexOf(start) && last <= view.indexOf(start),
+    first < tasks.first && last <= tasks.first,
     "Check Notes and Tasks order",
   );
   return { first, last };

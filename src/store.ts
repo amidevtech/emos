@@ -34,6 +34,7 @@ import {
   isMiddleLane,
   type Lane,
   createProject,
+  removeProjectTaskMarkers,
   fields,
   justFinished,
   linesOf,
@@ -705,11 +706,11 @@ export class Store extends Repository {
       await this.start({
         operation: uid(),
         writes: [
-          { path: p.path, before: p.raw, after },
+          { path: p.path, before: p.raw, after: removeProjectTaskMarkers(after) },
           ...this.plan.completionWrites(old, next),
         ],
       });
-    } else await this.update(p, after);
+    } else await this.update(p, removeProjectTaskMarkers(after));
   }
   private quadrantItems(q: number) {
     return this.workItems.filter((p) => !p.closed && p.q === q);
@@ -1108,6 +1109,8 @@ export class Store extends Repository {
     if (area && !target && kind !== "week" && kind !== "single")
       after = fields(after, this.plan.projectAreaFields(area));
     if (kind !== "week" && path !== this.tasksPath) this.decode(path, after);
+    if (target && path === target.path && kind !== "week")
+      after = removeProjectTaskMarkers(after);
     await this.start({
       source: e,
       weeklyItem,
