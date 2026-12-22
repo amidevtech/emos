@@ -113,7 +113,7 @@ In **Settings → EMOS → Areas**, select **Engineering Manager Starter** to pr
 
 Run **EMOS: Prepare 1:1**, or select a person in Kanban and choose **1:1 prep**. The preview brings together unchecked agenda items in their note, work they own, tasks that mention them, recent completions and dated notes from projects, weekly notes and Inbox.
 
-Choose **Copy as Markdown** to take the agenda into your meeting. EMOS remembers the copy date for that person as the next **Since** date. On the first use, it looks back 14 days.
+Choose **Copy as Markdown** to take the agenda into your meeting, or **Copy and paste to person note** to also save it under **Log** in the person’s note. EMOS creates the section if needed. EMOS remembers the copy date for that person as the next **Since** date. On the first use, it looks back 14 days.
 
 ## Keyboard
 
@@ -137,7 +137,7 @@ Press **?** on a board for the full shortcut reference. Shortcuts act on the foc
 | `EMOS/Projects/<title>.md` | One file per project with YAML properties, notes and Markdown checkboxes. File name collisions get a date suffix, then a number if needed. |
 | `EMOS/Projects/@Tasks.md` | Active and completed standalone task blocks. Archiving moves completed blocks to `EMOS/Projects/Completed/Tasks/YYYY-MM.md`. |
 | `EMOS/Areas/` | Area notes. You can create one manually with the text property `emos_type: area`. |
-| `EMOS/People/` | One Markdown note per person, including notes in subfolders. Read only. EMOS never edits these notes. |
+| `EMOS/People/` | One Markdown note per person, including notes in subfolders. EMOS reads these notes and writes to them when you choose **Copy and paste to person note**. |
 | `EMOS/Weeks/YYYY-Www.md` | Weekly notes for routed Inbox entries and exported reviews. |
 | `EMOS/Planning/weeks/YYYY-Www.md` | Weekly commitments with planned dates, Areas, task links, schedule changes and the review when the week is closed. Open it from Planning with **Open week plan note**. |
 | Project notes and `@Tasks.md` | Task details are stored as nested Markdown bullets under the task. The **Move legacy task details into task notes** command migrates older files and archives the originals under `EMOS/Backups`. |

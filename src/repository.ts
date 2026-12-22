@@ -32,8 +32,11 @@ export abstract class Repository {
         await this.vault.createFolder(dir);
     }
   }
-  async write({ path, before, after, removeArea, retireProject }: Write) {
-    this.writable(path);
+  async write({ path, before, after, removeArea, retireProject, personLog }: Write) {
+    if (personLog)
+      check(path.startsWith(this.c.people + "/") && before !== null && !removeArea && !retireProject,
+        "Expected an existing person note");
+    else this.writable(path);
     check(
       this.alive &&
         normalizePath(path) === path &&

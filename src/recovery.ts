@@ -203,7 +203,8 @@ export async function resumeJournal(s: Store, retry = true) {
     check(
       w.path.startsWith(s.c.projects + "/") ||
         w.path.startsWith(s.c.weeks + "/") ||
-        (!!j.operation && s.plan.matches(w.path)),
+        (!!j.operation && s.plan.matches(w.path)) ||
+        (!!j.operation && !j.source && w.personLog && w.path.startsWith(s.c.people + "/")),
       "Invalid destination",
     );
     if (j.source && w === j.writes[0])

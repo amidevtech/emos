@@ -283,33 +283,33 @@ export function oneOnOneDialog(s: Store, selected = "") {
     attr: { readonly: "", rows: "12" },
   });
   caption(preview, "Preview");
-  const copy = btn(
-    el,
-    "Copy as Markdown",
-    () => {
-      const key = person().key,
-        text = preview.value;
-      copy.disabled = true;
-      const generation = current;
-      s.action(async () => {
+  const copyAgenda = (path?: string) => {
+    const key = person().key, text = preview.value;
+    const generation = current;
+    copy.disabled = paste.disabled = true;
+    s.action(async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        if (path) await s.logOneOnOne(path, text);
+        const previous = s.data.oneOnOne;
+        s.data.oneOnOne = { ...previous, [key]: today() };
         try {
-          await navigator.clipboard.writeText(text);
-          const previous = s.data.oneOnOne;
-          s.data.oneOnOne = { ...previous, [key]: today() };
-          try {
-            await s.save();
-          } catch (error) {
-            s.data.oneOnOne = previous;
-            throw error;
-          }
-          new Notice("1:1 prep copied");
-        } finally {
-          if (generation === current) copy.disabled = false;
+          await s.save();
+        } catch (error) {
+          s.data.oneOnOne = previous;
+          throw error;
         }
-      });
-    },
-    "mod-cta",
-  );
+        new Notice(path ? "1:1 prep copied and saved to the person note" : "1:1 prep copied");
+      } finally {
+        if (generation === current) copy.disabled = paste.disabled = false;
+      }
+    });
+  };
+  const copy = btn(el, "Copy as Markdown", () => copyAgenda(), "mod-cta");
+  const paste = btn(el, "Copy and paste to person note", () => {
+    const path = person().path;
+    if (path) copyAgenda(path);
+  });
   btn(el, "Close", () => m.close());
   let current = 0;
   const onClose = m.onClose.bind(m);
@@ -323,7 +323,7 @@ export function oneOnOneDialog(s: Store, selected = "") {
     const generation = ++current,
       selected = person(),
       start = since.value;
-    copy.disabled = true;
+    copy.disabled = paste.disabled = true;
     if (!validDay(start) || start > day) {
       preview.value = "Choose a start date on or before today.";
       return;
@@ -344,13 +344,14 @@ export function oneOnOneDialog(s: Store, selected = "") {
         linkTarget: (link, source) =>
           s.app.metadataCache?.getFirstLinkpathDest(link, source)?.path,
       });
-      copy.disabled = false;
+      copy.disabled = paste.disabled = false;
     } catch (error) {
       if (generation === current) preview.value = String(error);
     }
   };
   const pick = () => {
     openPerson.toggle(!!person().path);
+    paste.toggle(!!person().path);
     since.value = oneOnOneSince(s.data.oneOnOne, person().key, day);
     void update();
   };

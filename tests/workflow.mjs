@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const result = await build({
   stdin: {
     contents:
-      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/people';export * from './src/delegation';export * from './src/today-view';export * from './src/one-on-one';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
+      "export { TFile,MarkdownView } from 'obsidian'; export * from './src/native-inbox'; export { keys, moveFocus } from './src/keyboard'; export * from './src/review';export * from './src/planning';export * from './src/people';export * from './src/delegation';export * from './src/today-view';export * from './src/one-on-one';export * from './src/person-log';export * from './src/store'; export * from './src/inbox'; export * from './src/rapid-log'; export * from './src/model'; export * from './src/recovery'; export * from './src/migrations'",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -2050,4 +2050,19 @@ test("capture through follow-up, 1:1, and Friday review survives reindexing", as
   assert.equal(s.plan.get(week(M.shift(M.weekStart(w), 7))).items.length, 2);
   assert.equal(locate(review.id).t.detail.owner, "[[Joanna Milczarska]]");
   assert.equal(locate(escalation.id).t.detail.owner, "[[Marek Kuzmicki]]");
+});
+
+test("1:1 log creates the section or appends within it and keeps Markdown heading levels", async () => {
+  const { s, files } = setup();
+  const path = defaults.people + "/Bartosz Pater.md";
+  const agenda = "## 1:1 · 2026-12-22\n\n### Waiting on Bartosz\n- Review the error";
+  await assert.rejects(s.logOneOnOne(path, agenda), /not found/);
+  files.set(path, "# Bartosz\r\n");
+  await s.logOneOnOne(path, agenda);
+  assert.equal(files.get(path), "# Bartosz\r\n\r\n## Log\r\n\r\n### 1:1 · 2026-12-22\r\n\r\n#### Waiting on Bartosz\r\n- Review the error\r\n");
+  files.set(path, "# Bartosz\n\n## Log\n\n### Previous\n- Old item\n\n## Notes\n- Keep this\n");
+  await s.logOneOnOne(path, agenda);
+  assert.equal(files.get(path),
+    "# Bartosz\n\n## Log\n\n### Previous\n- Old item\n\n### 1:1 · 2026-12-22\n\n#### Waiting on Bartosz\n- Review the error\n\n## Notes\n- Keep this\n");
+  assert.equal(s.data.pending, undefined);
 });

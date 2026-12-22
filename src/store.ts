@@ -1,3 +1,4 @@
+import { appendPersonLog } from "./person-log";
 import { taskMetadataLines, writeTaskMetadata } from "./task-metadata";
 import {
   indexInbox,
@@ -75,6 +76,7 @@ export type Write = {
   after: string;
   removeArea?: true;
   retireProject?: string;
+  personLog?: true;
 };
 
 export type Data = {
@@ -954,6 +956,16 @@ export class Store extends Repository {
       ),
     );
     if (await this.review(writes)) await this.start({ writes });
+  }
+  async logOneOnOne(path: string, agenda: string) {
+    this.guard();
+    check(path.startsWith(this.c.people + "/") && path.endsWith(".md"), "Choose a person note");
+    const before = await this.read(path);
+    check(before !== null, "Person note not found");
+    await this.start({
+      operation: uid(),
+      writes: [{ path, before, after: appendPersonLog(before, agenda), personLog: true }],
+    });
   }
   async start(j: Journal) {
     this.guard();
