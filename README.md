@@ -46,6 +46,8 @@ Open **Structured Inbox** from the toolbar. On **On-call handover**, choose **Se
 | **Send to weekly note** | File the entire entry under its capture date in that ISO week's Markdown note. To schedule a task for execution, use **Planning → Week**. |
 | **Edit / Skip** | Jump to the source entry in the editor, or advance to the next card while keeping the entry in the Inbox. |
 
+Capture `- @Joanna review the test plan` to delegate while you take notes. When you send it to Matrix as a **Task** or add it to a project as a **Task**, EMOS fills in the owner and suggests a follow-up three working days ahead. You can edit or clear either field before moving it. Use `@[[Joanna Milczarska]]` to name a specific note. Tagged lines in the project task list work the same way, and checked lines stay complete.
+
 A transfer verifies the destination before removing the source block. For plain Markdown entries, the capture date is the local time EMOS first sees the saved entry. The local index tracks identities across edits. Identical entries or moving and rewriting a block at the same time can affect the match.
 
 ## Rank work in Matrix
@@ -71,12 +73,14 @@ Each project has its own row. Its tasks move horizontally while the project keep
 
 | Default status | When to use it | What EMOS records or shows |
 | --- | --- | --- |
-| **TODO** | An action is ready to pick up. | New open tasks start here. You can already add one to a week or give it a planned day. |
-| **Delegated** | Someone else is taking the next action. | The **Waiting** filter includes this role. |
+| **TODO** | An action is ready to pick up. | New unassigned tasks start here. You can add one to a week or give it a planned day. |
+| **Delegated** | Someone else is taking the next action. | Set the owner, what you are waiting for and when to follow up. Tasks with a person note link back to it. |
 | **Calendar** | Work has a reserved time, such as a coaching session. | Use the **Calendar** status for work with a reserved time. |
 | **Doing** | You are working on the task. | The task stays open and can appear in the weekly or daily plan. |
-| **Pending** | Progress depends on a reply, decision or dependency. | The **Waiting** filter includes this role. |
+| **Pending** | Progress depends on a reply, decision or dependency. | Record who can unblock it, what you need and when to check again. |
 | **Done** | The action is complete. | EMOS checks the Markdown checkbox. Reopening the task restores its previous available column. |
+
+Moving into **Delegated** or **Pending** opens an optional delegation form. Press **Esc** to keep the new status and skip the form. To edit the details later, press **F** on the task or choose **Delegation** in its edit form.
 
 Quadrant, status and planned date answer different questions. For example, a **Q1** project can have a **Delegated** task with a planned work day on Friday. Moving the task to **Doing** changes its execution status while preserving the project's priority.
 
@@ -102,8 +106,14 @@ In **Settings → EMOS → Areas**, select **Engineering Manager Starter** to pr
 | Planning view | How to use it |
 | --- | --- |
 | **Week** | Choose a week. Each Area shows **Available tasks** and **Planned this week** in Matrix priority order. Drag between lanes or use **Add to week**. Drag standalone tasks across Areas to reassign them. Project tasks use their project’s Area. Use **Set day** when a commitment needs a date. |
-| **Today** | See tasks scheduled for today. The **Overdue** section surfaces past planned days. Open the task to act on it or mark it complete. |
-| **Review** | Review completed and unfinished commitments by Area. Move unfinished items to next week or remove them from this week. Resolve missing references, then **Close week** to keep a snapshot. **Preview export** shows the completed items before appending them to the weekly Markdown note. |
+| **Today** | See **Follow-ups due**, tasks scheduled for today, **Overdue** commitments and **In progress** work. Choose **Followed up** to record the contact and move a due follow-up three working days ahead. |
+| **Review** | Use **Needs attention** to find waiting tasks without a follow-up, active projects without a next action and Inbox entries older than three days. **Carry over unfinished to next week** moves the remaining commitments together. Resolve missing references, then **Close week** to keep a snapshot. **Preview export** shows what will go into the weekly note. |
+
+## Prepare a 1:1
+
+Run **EMOS: Prepare 1:1**, or select a person in Kanban and choose **1:1 prep**. The preview brings together unchecked agenda items in their note, work they own, tasks that mention them, recent completions and dated notes from projects, weekly notes and Inbox.
+
+Choose **Copy as Markdown** to take the agenda into your meeting. EMOS remembers the copy date for that person as the next **Since** date. On the first use, it looks back 14 days.
 
 ## Keyboard
 
@@ -115,6 +125,7 @@ Press **?** on a board for the full shortcut reference. Shortcuts act on the foc
 | Structured Inbox | **1–4** chooses a quadrant, **T** opens the Matrix form, **W** sends to a weekly note, **A** adds to a project, **E** edits and **S** skips. |
 | Matrix | **Shift+↑ / ↓** moves one place. **Shift+Home / End** moves to the top or bottom. **1–4** moves to another quadrant. |
 | Kanban and project cards | **Shift+← / →** moves a task one column. **X** toggles completion. **N** shows project notes, **O** opens the file and **M** locates the project in Matrix from Kanban. |
+| Kanban and Planning tasks | **F** edits the owner, waiting reason and follow-up for the focused open task. |
 | Planning controls | **W** adds or removes a weekly commitment, **T** toggles today, and **P** opens the date control. |
 | Native editor and forms | Assign a hotkey to **EMOS: Focus navigation** to reach the Inbox toolbar. **Esc** there returns to writing. **Cmd+Enter** on macOS or **Ctrl+Enter** elsewhere confirms a task or transfer form. |
 
@@ -126,6 +137,7 @@ Press **?** on a board for the full shortcut reference. Shortcuts act on the foc
 | `EMOS/Projects/<title>.md` | One file per project with YAML properties, notes and Markdown checkboxes. File name collisions get a date suffix, then a number if needed. |
 | `EMOS/Projects/@Tasks.md` | Active and completed standalone task blocks. Archiving moves completed blocks to `EMOS/Projects/Completed/Tasks/YYYY-MM.md`. |
 | `EMOS/Areas/` | Area notes. You can create one manually with the text property `emos_type: area`. |
+| `EMOS/People/` | One Markdown note per person, including notes in subfolders. Read only. EMOS never edits these notes. |
 | `EMOS/Weeks/YYYY-Www.md` | Weekly notes for routed Inbox entries and exported reviews. |
 | `EMOS/Planning/weeks/YYYY-Www.md` | Weekly commitments with planned dates, Areas, task links, schedule changes and the review when the week is closed. Open it from Planning with **Open week plan note**. |
 | Project notes and `@Tasks.md` | Task details are stored as nested Markdown bullets under the task. The **Move legacy task details into task notes** command migrates older files and archives the originals under `EMOS/Backups`. |
@@ -141,7 +153,9 @@ Run **EMOS: Rebuild index** to reload planning state directly from the Markdown 
 
 You can edit project notes and checkboxes in Markdown. Keep the YAML properties, status tags and block IDs. EMOS reads top-level checkboxes under **Tasks** until the next level-two heading. Older task markers remain readable and are removed when EMOS edits a project task. Obsidian's automatic internal link updates help keep links current when project files move.
 
-The settings let you choose the Inbox file and the projects, weekly notes, planning and Areas folders. Changing the Areas folder copies existing Areas. Other path changes leave the existing files at their previous locations.
+In **Settings → EMOS**, choose the Inbox file and the projects, weekly notes, planning, Areas and **People folder** locations. Keep the People folder separate from the other EMOS locations. Changing the Areas folder copies existing Areas. Other path changes leave existing files in place. Turn off **Ask for owner and follow-up when delegating** if you prefer to open the form yourself.
+
+Keep one note per person in your People folder. Add `aliases: [Bartosz]` to the properties of `Bartosz Pater.md` to match plain-text first-name mentions in 1:1 prep. With `@Bartosz`, a unique first name also works without an alias.
 
 <details>
 <summary>Interrupted transfers, order backups and older vaults</summary>
